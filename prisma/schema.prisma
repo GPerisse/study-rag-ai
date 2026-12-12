@@ -1,0 +1,40 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum MaterialType {
+  SLIDE
+  LISTA
+  PROVA
+  RESUMO
+}
+
+model Subject {
+  id                  String     @id @default(cuid())
+  name                String
+  code                String?
+  fileSearchStoreName String     @unique
+  createdAt           DateTime   @default(now())
+  updatedAt           DateTime   @updatedAt
+  documents           Document[]
+
+  @@index([createdAt])
+}
+
+model Document {
+  id                 String       @id @default(cuid())
+  title              String
+  materialType       MaterialType
+  fileSizeBytes      Int
+  geminiDocumentName String?
+  subjectId          String
+  subject            Subject      @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  createdAt          DateTime     @default(now())
+
+  @@index([subjectId])
+}

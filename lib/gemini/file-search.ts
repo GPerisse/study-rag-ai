@@ -131,6 +131,14 @@ export async function createStudyStore(displayName: string): Promise<string> {
   return store.name;
 }
 
+export async function deleteStudyStore(storeName: string): Promise<void> {
+  const ai = getGeminiClient();
+  await ai.fileSearchStores.delete({
+    name: storeName,
+    config: { force: true },
+  });
+}
+
 export async function uploadDocumentToStore(
   storeName: string,
   file: File,
