@@ -10,22 +10,45 @@ interface TextoAcademicoProps {
   compacto?: boolean;
 }
 
-function normalizarDelimitadoresLatex(texto: string): string {
-  const segmentos = texto.split(/(```[\s\S]*?```|`[^`\n]+`)/g);
+const PADRAO_AMBIENTE_LATEX_SOLTO =
+  /\\begin\{(align\*?|aligned|equation\*?|cases|dcases|gather\*?|gathered|multline\*?|bmatrix|pmatrix|vmatrix|Vmatrix|Bmatrix|matrix|array|split)\}[\s\S]*?\\end\{\1\}/g;
 
-  return segmentos
+function envolverAmbientesLatexSoltos(trechoTexto: string): string {
+  const partesMatematicas = trechoTexto.split(
+    /(\$\$[\s\S]*?\$\$|\$(?!\$)[^$\n]+?\$)/g
+  );
+
+  return partesMatematicas
+    .map((parte, indice) => {
+      if (indice % 2 === 1) {
+        return parte;
+      }
+
+      return parte.replace(PADRAO_AMBIENTE_LATEX_SOLTO, (blocoAmbiente) => {
+        return `\n$$\n${blocoAmbiente.trim()}\n$$\n`;
+      });
+    })
+    .join("");
+}
+
+export function prepararConteudoLatex(texto: string): string {
+  const segmentosCodigo = texto.split(/(```[\s\S]*?```|`[^`\n]+`)/g);
+
+  return segmentosCodigo
     .map((segmento, indice) => {
       if (indice % 2 === 1) {
         return segmento;
       }
 
-      return segmento
+      const comDelimitadoresPadrao = segmento
         .replace(/\\\[([\s\S]*?)\\\]/g, (_match, equacao: string) => {
-          return `\n$$${equacao.trim()}$$\n`;
+          return `\n$$\n${equacao.trim()}\n$$\n`;
         })
         .replace(/\\\(([\s\S]*?)\\\)/g, (_match, equacao: string) => {
           return `$${equacao.trim()}$`;
         });
+
+      return envolverAmbientesLatexSoltos(comDelimitadoresPadrao);
     })
     .join("");
 }
@@ -110,7 +133,7 @@ export function TextoAcademico({
   conteudo,
   compacto = false,
 }: TextoAcademicoProps) {
-  const textoProcessado = normalizarDelimitadoresLatex(conteudo);
+  const textoProcessado = prepararConteudoLatex(conteudo);
 
   return (
     <div

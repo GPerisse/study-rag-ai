@@ -10,9 +10,12 @@ const esquemaIdDisciplina = z
   .min(1, "Identificador da disciplina inválido.")
   .max(64, "Identificador da disciplina inválido.");
 
+const LIMITE_MAXIMO_PERGUNTA = 20_000;
+const LIMITE_MAXIMO_HISTORICO = 30_000;
+
 const esquemaTurnoHistorico = z.object({
   role: z.enum(["user", "assistant"]),
-  content: z.string().trim().min(1).max(8000),
+  content: z.string().trim().min(1).max(LIMITE_MAXIMO_HISTORICO),
 });
 
 const esquemaConsultaTutor = z.object({
@@ -20,7 +23,10 @@ const esquemaConsultaTutor = z.object({
     .string({ error: "Informe a sua pergunta." })
     .trim()
     .min(2, "A pergunta deve ter pelo menos 2 caracteres.")
-    .max(2000, "A pergunta deve ter no máximo 2000 caracteres."),
+    .max(
+      LIMITE_MAXIMO_PERGUNTA,
+      "A pergunta deve ter no máximo 20.000 caracteres."
+    ),
   materialType: z.enum(TIPOS_MATERIAL_DISCIPLINA).optional(),
   history: z.array(esquemaTurnoHistorico).max(16).optional(),
 });

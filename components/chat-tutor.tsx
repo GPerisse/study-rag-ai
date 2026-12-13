@@ -4,18 +4,18 @@ import {
   useEffect,
   useRef,
   useState,
+  type ChangeEvent,
   type FormEvent,
   type KeyboardEvent,
 } from "react";
 import {
-  BookMarked,
   Bot,
   Eraser,
+  FileUp,
   Loader2,
   Send,
-  User,
 } from "lucide-react";
-import { TextoAcademico } from "@/components/texto-academico";
+import { ItemMensagemChat } from "@/components/item-mensagem-chat";
 import {
   TIPOS_MATERIAL_DISCIPLINA,
   type CitacaoEstudo,
@@ -32,6 +32,10 @@ interface ChatTutorProps {
 }
 
 type FiltroMaterial = "TODOS" | TipoMaterialDisciplina;
+
+const LIMITE_CARACTERES_MENSAGEM = 20_000;
+const TAMANHO_MAXIMO_IMPORTACAO_BYTES = 100 * 1024;
+const ALTURA_MAXIMA_CAMPO_PX = 220;
 
 const ROTULOS_FILTRO: Record<FiltroMaterial, string> = {
   TODOS: "Todos",
@@ -59,6 +63,15 @@ function extrairMensagemErro(dados: unknown, padrao: string): string {
   return padrao;
 }
 
+function montarHistoricoApi(
+  mensagensAnteriores: MensagemChatTutor[]
+): TurnoHistoricoChat[] {
+  return mensagensAnteriores.slice(-12).map((msg) => ({
+    role: msg.autor === "usuario" ? "user" : "assistant",
+    content: msg.conteudo,
+  }));
+}
+
 export function ChatTutor({
   disciplinaId,
   nomeDisciplina,
@@ -71,43 +84,33 @@ export function ChatTutor({
     useState<FiltroMaterial>("TODOS");
   const [respondendo, setRespondendo] = useState(false);
   const [erroEnvio, setErroEnvio] = useState<string | null>(null);
+
   const fimListaRef = useRef<HTMLDivElement | null>(null);
+  const campoTextoRef = useRef<HTMLTextAreaElement | null>(null);
+  const inputImportacaoRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     fimListaRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [mensagens, respondendo]);
+  }, [mensagens.length, respondendo]);
 
-  async function enviarPergunta() {
-    const perguntaLimpa = entrada.trim();
-    if (perguntaLimpa.length < 2 || respondendo) {
+  useEffect(() => {
+    const campo = campoTextoRef.current;
+    if (!campo) {
       return;
     }
 
-    if (quantidadeDocumentos === 0) {
-      setErroEnvio(
-        "Envie pelo menos um PDF na aba Materiais antes de iniciar o chat."
-      );
-      return;
-    }
+    campo.style.height = "auto";
+    campo.style.height = `${Math.min(
+      campo.scrollHeight,
+      ALTURA_MAXIMA_CAMPO_PX
+    )}px`;
+  }, [entrada]);
 
+  async function solicitarRespostaTutor(
+    historicoValido: MensagemChatTutor[],
+    perguntaTexto: string
+  ) {
     setErroEnvio(null);
-
-    const historicoRecente: TurnoHistoricoChat[] = mensagens
-      .slice(-12)
-      .map((msg) => ({
-        role: msg.autor === "usuario" ? "user" : "assistant",
-        content: msg.conteudo,
-      }));
-
-    const mensagemUsuario: MensagemChatTutor = {
-      id: `usr-${Date.now()}`,
-      autor: "usuario",
-      conteudo: perguntaLimpa,
-      criadaEm: new Date().toISOString(),
-    };
-
-    setMensagens((anterior) => [...anterior, mensagemUsuario]);
-    setEntrada("");
     setRespondendo(true);
 
     try {
@@ -115,10 +118,10 @@ export function ChatTutor({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          question: perguntaLimpa,
+          question: perguntaTexto,
           materialType:
             filtroMaterial === "TODOS" ? undefined : filtroMaterial,
-          history: historicoRecente,
+          history: montarHistoricoApi(historicoValido),
         }),
       });
 
@@ -168,15 +171,158 @@ export function ChatTutor({
     }
   }
 
+  async function enviarNovaPergunta() {
+    const perguntaLimpa = entrada.trim();
+    if (perguntaLimpa.length < 2 || respondendo) {
+      return;
+    }
+
+    if (perguntaLimpa.length > LIMITE_CARACTERES_MENSAGEM) {
+      setErroEnvio(
+        `A mensagem ultrapassa o limite de ${LIMITE_CARACTERES_MENSAGEM.toLocaleString(
+          "pt-BR"
+        )} caracteres.`
+      );
+      return;
+    }
+
+    if (quantidadeDocumentos === 0) {
+      setErroEnvio(
+        "Envie pelo menos um PDF na aba Materiais antes de iniciar o chat."
+      );
+      return;
+    }
+
+    const historicoAnterior = mensagens;
+    const mensagemUsuario: MensagemChatTutor = {
+      id: `usr-${Date.now()}`,
+      autor: "usuario",
+      conteudo: perguntaLimpa,
+      criadaEm: new Date().toISOString(),
+    };
+
+    setMensagens([...historicoAnterior, mensagemUsuario]);
+    setEntrada("");
+
+    await solicitarRespostaTutor(historicoAnterior, perguntaLimpa);
+  }
+
+  function lidarComEditarEReenviar(mensagemId: string, novoConteudo: string) {
+    if (respondendo) {
+      return;
+    }
+
+    const indiceAlvo = mensagens.findIndex((msg) => msg.id === mensagemId);
+    if (indiceAlvo === -1 || mensagens[indiceAlvo].autor !== "usuario") {
+      return;
+    }
+
+    const historicoAnterior = mensagens.slice(0, indiceAlvo);
+    const mensagemAtualizada: MensagemChatTutor = {
+      ...mensagens[indiceAlvo],
+      conteudo: novoConteudo,
+      criadaEm: new Date().toISOString(),
+    };
+
+    setMensagens([...historicoAnterior, mensagemAtualizada]);
+    void solicitarRespostaTutor(historicoAnterior, novoConteudo);
+  }
+
+  function lidarComRefazerResposta(mensagemAssistenteId: string) {
+    if (respondendo) {
+      return;
+    }
+
+    const indiceAssistente = mensagens.findIndex(
+      (msg) => msg.id === mensagemAssistenteId
+    );
+    if (indiceAssistente <= 0) {
+      return;
+    }
+
+    let indicePergunta = -1;
+    for (let i = indiceAssistente - 1; i >= 0; i -= 1) {
+      if (mensagens[i].autor === "usuario") {
+        indicePergunta = i;
+        break;
+      }
+    }
+
+    if (indicePergunta === -1) {
+      return;
+    }
+
+    const perguntaEstudante = mensagens[indicePergunta];
+    const historicoAnterior = mensagens.slice(0, indicePergunta);
+
+    setMensagens([...historicoAnterior, perguntaEstudante]);
+    void solicitarRespostaTutor(historicoAnterior, perguntaEstudante.conteudo);
+  }
+
+  async function lidarComImportacaoTexto(
+    evento: ChangeEvent<HTMLInputElement>
+  ) {
+    const arquivo = evento.target.files?.[0];
+    evento.target.value = "";
+
+    if (!arquivo) {
+      return;
+    }
+
+    setErroEnvio(null);
+
+    if (!/\.(txt|md)$/i.test(arquivo.name)) {
+      setErroEnvio("Selecione apenas arquivos de texto com extensão .txt ou .md.");
+      return;
+    }
+
+    if (arquivo.size === 0) {
+      setErroEnvio("O arquivo selecionado está vazio.");
+      return;
+    }
+
+    if (arquivo.size > TAMANHO_MAXIMO_IMPORTACAO_BYTES) {
+      setErroEnvio("O arquivo excede o tamanho máximo permitido de 100 KB.");
+      return;
+    }
+
+    try {
+      const textoLido = await arquivo.text();
+      if (!textoLido.trim()) {
+        setErroEnvio("O arquivo selecionado não contém texto válido.");
+        return;
+      }
+
+      if (textoLido.length > LIMITE_CARACTERES_MENSAGEM) {
+        setErroEnvio(
+          `O texto importado possui ${textoLido.length.toLocaleString(
+            "pt-BR"
+          )} caracteres (máximo permitido: ${LIMITE_CARACTERES_MENSAGEM.toLocaleString(
+            "pt-BR"
+          )}).`
+        );
+        return;
+      }
+
+      setEntrada(textoLido);
+      campoTextoRef.current?.focus();
+    } catch (erro: unknown) {
+      const detalhe =
+        erro instanceof Error ? erro.message : "Erro ao ler arquivo local";
+      console.error("Falha ao importar arquivo .txt/.md:", detalhe);
+      setErroEnvio("Não foi possível ler o arquivo selecionado.");
+    }
+  }
+
   function lidarComSubmit(evento: FormEvent<HTMLFormElement>) {
     evento.preventDefault();
-    void enviarPergunta();
+    void enviarNovaPergunta();
   }
 
   function lidarComAtalhoTeclado(evento: KeyboardEvent<HTMLTextAreaElement>) {
     if (evento.key === "Enter" && !evento.shiftKey) {
       evento.preventDefault();
-      void enviarPergunta();
+      void enviarNovaPergunta();
     }
   }
 
@@ -251,95 +397,26 @@ export function ChatTutor({
               Tutor de {nomeDisciplina} pronto
             </p>
             <p className="mt-1 max-w-md text-xs text-zinc-400">
-              Tire dúvidas conceituais, peça demonstrações passo a passo com
-              fórmulas LaTeX ou aprofunde tópicos mantendo o contexto da
-              conversa.
+              Tire dúvidas conceituais, cole ou importe prompts completos em
+              .txt/.md e peça demonstrações passo a passo com fórmulas LaTeX.
             </p>
           </div>
         ) : (
-          mensagens.map((mensagem) => {
-            const ehUsuario = mensagem.autor === "usuario";
+          mensagens.map((mensagem, indice) => {
+            const temPerguntaAnterior = mensagens
+              .slice(0, indice)
+              .some((anterior) => anterior.autor === "usuario");
 
             return (
-              <div
+              <ItemMensagemChat
                 key={mensagem.id}
-                className={`flex items-start gap-3 ${
-                  ehUsuario ? "justify-end" : "justify-start"
-                }`}
-              >
-                {!ehUsuario && (
-                  <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-indigo-500/15 text-indigo-400 ring-1 ring-indigo-500/30">
-                    <Bot className="h-4 w-4" />
-                  </div>
-                )}
-
-                <div
-                  className={`max-w-[88%] space-y-3 rounded-2xl px-4 py-3.5 ${
-                    ehUsuario
-                      ? "bg-indigo-600 text-white"
-                      : "border border-zinc-800/90 bg-zinc-950/75 text-zinc-100"
-                  }`}
-                >
-                  {ehUsuario ? (
-                    <p className="text-sm leading-relaxed whitespace-pre-wrap">
-                      {mensagem.conteudo}
-                    </p>
-                  ) : (
-                    <TextoAcademico conteudo={mensagem.conteudo} />
-                  )}
-
-                  {!ehUsuario &&
-                    mensagem.citacoes &&
-                    mensagem.citacoes.length > 0 && (
-                      <div className="space-y-2 border-t border-zinc-800/80 pt-3">
-                        <div className="flex items-center gap-1.5 text-[11px] font-semibold tracking-wider text-zinc-400 uppercase">
-                          <BookMarked className="h-3.5 w-3.5 text-indigo-400" />
-                          <span>
-                            Fontes Consultadas ({mensagem.citacoes.length})
-                          </span>
-                        </div>
-
-                        <div className="grid gap-2 sm:grid-cols-2">
-                          {mensagem.citacoes.map((citacao) => (
-                            <article
-                              key={citacao.title}
-                              className="rounded-xl border border-zinc-800/90 bg-zinc-900/70 p-2.5"
-                            >
-                              <div className="flex flex-wrap items-center justify-between gap-1.5">
-                                <span className="max-w-[180px] truncate text-xs font-semibold text-zinc-100">
-                                  {citacao.title}
-                                </span>
-                                {citacao.pages.length > 0 ? (
-                                  <span className="rounded-md bg-indigo-500/15 px-2 py-0.5 text-[10px] font-medium text-indigo-300 ring-1 ring-indigo-500/30">
-                                    {citacao.pages.length === 1
-                                      ? `Pág. ${citacao.pages[0]}`
-                                      : `Págs. ${citacao.pages.join(", ")}`}
-                                  </span>
-                                ) : (
-                                  <span className="rounded-md bg-zinc-800 px-2 py-0.5 text-[10px] font-medium text-zinc-300">
-                                    Trecho citado
-                                  </span>
-                                )}
-                              </div>
-
-                              {citacao.excerpt && (
-                                <p className="mt-1.5 line-clamp-2 text-[11px] leading-relaxed text-zinc-400">
-                                  &ldquo;{citacao.excerpt}&rdquo;
-                                </p>
-                              )}
-                            </article>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-                </div>
-
-                {ehUsuario && (
-                  <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-zinc-800 text-zinc-300">
-                    <User className="h-4 w-4" />
-                  </div>
-                )}
-              </div>
+                mensagem={mensagem}
+                respondendo={respondendo}
+                podeRefazer={temPerguntaAnterior}
+                limiteCaracteres={LIMITE_CARACTERES_MENSAGEM}
+                aoEditarEReenviar={lidarComEditarEReenviar}
+                aoRefazerResposta={lidarComRefazerResposta}
+              />
             );
           })
         )}
@@ -361,7 +438,7 @@ export function ChatTutor({
 
       <form
         onSubmit={lidarComSubmit}
-        className="space-y-3 border-t border-zinc-800/80 bg-zinc-950/40 p-4"
+        className="space-y-2.5 border-t border-zinc-800/80 bg-zinc-950/40 p-4"
       >
         {erroEnvio && (
           <div
@@ -374,18 +451,19 @@ export function ChatTutor({
 
         <div className="flex items-end gap-2.5">
           <textarea
+            ref={campoTextoRef}
             rows={2}
-            maxLength={2000}
+            maxLength={LIMITE_CARACTERES_MENSAGEM}
             disabled={respondendo || quantidadeDocumentos === 0}
             placeholder={
               quantidadeDocumentos === 0
                 ? "Indexe ao menos um PDF para habilitar o chat..."
-                : "Escreva sua dúvida (Enter para enviar, Shift+Enter para nova linha)..."
+                : "Escreva ou cole sua dúvida (Enter para enviar, Shift+Enter para nova linha)..."
             }
             value={entrada}
             onChange={(evento) => setEntrada(evento.target.value)}
             onKeyDown={lidarComAtalhoTeclado}
-            className="min-h-[44px] flex-1 resize-none rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 py-2.5 text-sm text-zinc-100 placeholder-zinc-600 outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 disabled:cursor-not-allowed disabled:opacity-60"
+            className="max-h-[220px] min-h-[46px] flex-1 resize-none overflow-y-auto rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 py-2.5 text-sm leading-relaxed text-zinc-100 placeholder-zinc-600 outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 disabled:cursor-not-allowed disabled:opacity-60"
           />
 
           <button
@@ -395,7 +473,7 @@ export function ChatTutor({
               quantidadeDocumentos === 0 ||
               entrada.trim().length < 2
             }
-            className="inline-flex h-[44px] shrink-0 cursor-pointer items-center gap-2 rounded-xl bg-indigo-600 px-4 text-xs font-medium text-white transition hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
+            className="inline-flex h-[46px] shrink-0 cursor-pointer items-center gap-2 rounded-xl bg-indigo-600 px-4 text-xs font-medium text-white transition hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {respondendo ? (
               <Loader2 className="h-4 w-4 animate-spin" />
@@ -404,6 +482,35 @@ export function ChatTutor({
             )}
             <span className="hidden sm:inline">Enviar</span>
           </button>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2 px-0.5">
+          <div>
+            <input
+              ref={inputImportacaoRef}
+              type="file"
+              accept=".txt,.md,text/plain,text/markdown"
+              onChange={(evento) => void lidarComImportacaoTexto(evento)}
+              className="hidden"
+            />
+            <button
+              type="button"
+              disabled={respondendo || quantidadeDocumentos === 0}
+              onClick={() => inputImportacaoRef.current?.click()}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs text-zinc-400 transition hover:bg-zinc-800/80 hover:text-zinc-200 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <FileUp className="h-3.5 w-3.5 text-indigo-400" />
+              <span>Importar .txt/.md</span>
+              <span className="text-[11px] text-zinc-500">(máx. 100 KB)</span>
+            </button>
+          </div>
+
+          {entrada.length > 0 && (
+            <span className="text-[11px] text-zinc-500">
+              {entrada.length.toLocaleString("pt-BR")} /{" "}
+              {LIMITE_CARACTERES_MENSAGEM.toLocaleString("pt-BR")} caracteres
+            </span>
+          )}
         </div>
       </form>
     </section>
