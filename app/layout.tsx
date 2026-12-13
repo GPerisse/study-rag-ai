@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
+import "katex/dist/katex.min.css";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -15,7 +16,7 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: "Study RAG AI — Assistente Acadêmico",
   description:
-    "Gestão de disciplinas e consulta inteligente em materiais acadêmicos com Gemini File Search.",
+    "Tutor contínuo, simulados interativos e gestão de materiais acadêmicos com Gemini File Search.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

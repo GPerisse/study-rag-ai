@@ -1,0 +1,130 @@
+"use client";
+
+import ReactMarkdown, { type Components } from "react-markdown";
+import rehypeKatex from "rehype-katex";
+import remarkGfm from "remark-gfm";
+import remarkMath from "remark-math";
+
+interface TextoAcademicoProps {
+  conteudo: string;
+  compacto?: boolean;
+}
+
+function normalizarDelimitadoresLatex(texto: string): string {
+  const segmentos = texto.split(/(```[\s\S]*?```|`[^`\n]+`)/g);
+
+  return segmentos
+    .map((segmento, indice) => {
+      if (indice % 2 === 1) {
+        return segmento;
+      }
+
+      return segmento
+        .replace(/\\\[([\s\S]*?)\\\]/g, (_match, equacao: string) => {
+          return `\n$$${equacao.trim()}$$\n`;
+        })
+        .replace(/\\\(([\s\S]*?)\\\)/g, (_match, equacao: string) => {
+          return `$${equacao.trim()}$`;
+        });
+    })
+    .join("");
+}
+
+const componentesMarkdown: Components = {
+  h1: ({ children }) => (
+    <h1 className="mt-4 mb-2 text-lg font-semibold tracking-tight text-zinc-100 first:mt-0">
+      {children}
+    </h1>
+  ),
+  h2: ({ children }) => (
+    <h2 className="mt-4 mb-2 text-base font-semibold tracking-tight text-zinc-100 first:mt-0">
+      {children}
+    </h2>
+  ),
+  h3: ({ children }) => (
+    <h3 className="mt-3 mb-1.5 text-sm font-semibold text-zinc-200 first:mt-0">
+      {children}
+    </h3>
+  ),
+  p: ({ children }) => (
+    <p className="mb-3 leading-relaxed text-zinc-200 last:mb-0">{children}</p>
+  ),
+  ul: ({ children }) => (
+    <ul className="mb-3 list-disc space-y-1.5 pl-5 text-zinc-200 last:mb-0">
+      {children}
+    </ul>
+  ),
+  ol: ({ children }) => (
+    <ol className="mb-3 list-decimal space-y-1.5 pl-5 text-zinc-200 last:mb-0">
+      {children}
+    </ol>
+  ),
+  li: ({ children }) => <li className="leading-relaxed">{children}</li>,
+  blockquote: ({ children }) => (
+    <blockquote className="my-3 rounded-r-xl border-l-2 border-indigo-400 bg-indigo-950/25 px-4 py-2.5 text-zinc-300 italic">
+      {children}
+    </blockquote>
+  ),
+  strong: ({ children }) => (
+    <strong className="font-semibold text-zinc-50">{children}</strong>
+  ),
+  hr: () => <hr className="my-4 border-zinc-800" />,
+  table: ({ children }) => (
+    <div className="my-3 overflow-x-auto rounded-xl border border-zinc-800">
+      <table className="w-full border-collapse text-left text-xs text-zinc-200">
+        {children}
+      </table>
+    </div>
+  ),
+  thead: ({ children }) => (
+    <thead className="border-b border-zinc-800 bg-zinc-900/90 text-zinc-300">
+      {children}
+    </thead>
+  ),
+  th: ({ children }) => (
+    <th className="px-3.5 py-2.5 font-semibold">{children}</th>
+  ),
+  td: ({ children }) => (
+    <td className="border-t border-zinc-800/70 px-3.5 py-2">{children}</td>
+  ),
+  pre: ({ children }) => (
+    <pre className="my-3 overflow-x-auto rounded-xl border border-zinc-800 bg-zinc-950 p-3.5 font-mono text-xs text-zinc-200">
+      {children}
+    </pre>
+  ),
+  code: ({ className, children }) => {
+    const ehBloco = Boolean(className?.includes("language-"));
+    if (ehBloco) {
+      return <code className={className}>{children}</code>;
+    }
+
+    return (
+      <code className="rounded-md border border-zinc-800 bg-zinc-900 px-1.5 py-0.5 font-mono text-[0.85em] text-indigo-300">
+        {children}
+      </code>
+    );
+  },
+};
+
+export function TextoAcademico({
+  conteudo,
+  compacto = false,
+}: TextoAcademicoProps) {
+  const textoProcessado = normalizarDelimitadoresLatex(conteudo);
+
+  return (
+    <div
+      className={`${
+        compacto ? "text-xs sm:text-sm" : "text-sm"
+      } max-w-none break-words [&_.katex-display]:my-3 [&_.katex-display]:overflow-x-auto [&_.katex-display]:overflow-y-hidden [&_.katex-display]:py-1`}
+    >
+      <ReactMarkdown
+        remarkPlugins={[remarkGfm, remarkMath]}
+        rehypePlugins={[rehypeKatex]}
+        components={componentesMarkdown}
+      >
+        {textoProcessado}
+      </ReactMarkdown>
+    </div>
+  );
+}

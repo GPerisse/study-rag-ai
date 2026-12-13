@@ -1,22 +1,28 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { askStudyAssistant } from "@/lib/gemini/file-search";
-import { SUBJECT_MATERIAL_TYPES } from "@/lib/gemini/types";
-import { getSubjectById } from "@/lib/services/subject-service";
+import { consultarTutorEstudo } from "@/lib/gemini/busca-arquivos";
+import { TIPOS_MATERIAL_DISCIPLINA } from "@/lib/gemini/tipos";
+import { buscarDisciplinaPorId } from "@/lib/servicos/disciplina-servico";
 
-const subjectIdSchema = z
+const esquemaIdDisciplina = z
   .string()
   .trim()
   .min(1, "Identificador da disciplina inválido.")
   .max(64, "Identificador da disciplina inválido.");
 
-const askSubjectSchema = z.object({
+const esquemaTurnoHistorico = z.object({
+  role: z.enum(["user", "assistant"]),
+  content: z.string().trim().min(1).max(8000),
+});
+
+const esquemaConsultaTutor = z.object({
   question: z
     .string({ error: "Informe a sua pergunta." })
     .trim()
-    .min(3, "A pergunta deve ter pelo menos 3 caracteres.")
+    .min(2, "A pergunta deve ter pelo menos 2 caracteres.")
     .max(2000, "A pergunta deve ter no máximo 2000 caracteres."),
-  materialType: z.enum(SUBJECT_MATERIAL_TYPES).optional(),
+  materialType: z.enum(TIPOS_MATERIAL_DISCIPLINA).optional(),
+  history: z.array(esquemaTurnoHistorico).max(16).optional(),
 });
 
 export async function POST(
@@ -25,75 +31,76 @@ export async function POST(
 ): Promise<NextResponse> {
   const { id } = await params;
 
-  const parsedId = subjectIdSchema.safeParse(id);
-  if (!parsedId.success) {
+  const idValidado = esquemaIdDisciplina.safeParse(id);
+  if (!idValidado.success) {
     return NextResponse.json(
       { error: "Identificador da disciplina inválido." },
       { status: 400 }
     );
   }
 
-  let rawBody: unknown;
+  let corpoBruto: unknown;
   try {
-    rawBody = await request.json();
-  } catch (error: unknown) {
-    const detail = error instanceof Error ? error.message : "JSON inválido";
-    console.error("[POST /api/subjects/[id]/ask] Corpo inválido:", detail);
+    corpoBruto = await request.json();
+  } catch (erro: unknown) {
+    const detalhe = erro instanceof Error ? erro.message : "JSON inválido";
+    console.error("[POST /api/subjects/[id]/ask] Corpo inválido:", detalhe);
     return NextResponse.json(
       { error: "Formato de requisição inválido." },
       { status: 400 }
     );
   }
 
-  const parsedBody = askSubjectSchema.safeParse(rawBody);
-  if (!parsedBody.success) {
-    const firstIssue = parsedBody.error.issues[0]?.message;
+  const corpoValidado = esquemaConsultaTutor.safeParse(corpoBruto);
+  if (!corpoValidado.success) {
+    const primeiroErro = corpoValidado.error.issues[0]?.message;
     return NextResponse.json(
-      { error: firstIssue ?? "Pergunta inválida." },
+      { error: primeiroErro ?? "Pergunta inválida." },
       { status: 400 }
     );
   }
 
   try {
-    const subject = await getSubjectById(parsedId.data);
-    if (!subject) {
+    const disciplina = await buscarDisciplinaPorId(idValidado.data);
+    if (!disciplina) {
       return NextResponse.json(
         { error: "Disciplina não encontrada." },
         { status: 404 }
       );
     }
 
-    if (subject.documentCount === 0) {
+    if (disciplina.documentCount === 0) {
       return NextResponse.json(
         {
           error:
-            "Adicione pelo menos um PDF à disciplina antes de realizar uma consulta.",
+            "Adicione pelo menos um PDF à disciplina antes de conversar com o tutor.",
         },
         { status: 400 }
       );
     }
 
-    const filter = parsedBody.data.materialType
-      ? `tipo="${parsedBody.data.materialType.toLowerCase()}"`
+    const filtro = corpoValidado.data.materialType
+      ? `tipo="${corpoValidado.data.materialType.toLowerCase()}"`
       : undefined;
 
-    const response = await askStudyAssistant(
-      subject.fileSearchStoreName,
-      parsedBody.data.question,
-      filter
+    const resposta = await consultarTutorEstudo(
+      disciplina.fileSearchStoreName,
+      corpoValidado.data.question,
+      filtro,
+      corpoValidado.data.history
     );
 
     return NextResponse.json({
-      answer: response.answer,
-      citations: response.citations,
+      answer: resposta.answer,
+      citations: resposta.citations,
     });
-  } catch (error: unknown) {
-    const detail = error instanceof Error ? error.message : "Erro inesperado";
-    console.error("[POST /api/subjects/[id]/ask] Falha na consulta:", detail);
+  } catch (erro: unknown) {
+    const detalhe = erro instanceof Error ? erro.message : "Erro inesperado";
+    console.error("[POST /api/subjects/[id]/ask] Falha na consulta:", detalhe);
     return NextResponse.json(
       {
         error:
-          "Não foi possível consultar o assistente de estudo neste momento.",
+          "Não foi possível obter resposta do tutor neste momento. Tente novamente.",
       },
       { status: 500 }
     );

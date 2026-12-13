@@ -1,209 +1,223 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { BookOpen, Database, Layers } from "lucide-react";
-import { DocumentPanel } from "@/components/document-panel";
-import { QuickQueryPanel } from "@/components/quick-query-panel";
-import { SubjectSidebar } from "@/components/subject-sidebar";
-import type { DocumentDto, SubjectDto } from "@/lib/gemini/types";
+import {
+  BookOpen,
+  ClipboardCheck,
+  Database,
+  FolderOpen,
+  Layers,
+  MessageSquare,
+} from "lucide-react";
+import { BarraLateralDisciplinas } from "@/components/barra-lateral-disciplinas";
+import { ChatTutor } from "@/components/chat-tutor";
+import { GeradorSimulado } from "@/components/gerador-simulado";
+import { PainelMateriais } from "@/components/painel-materiais";
+import type { DisciplinaDto, DocumentoDto } from "@/lib/gemini/tipos";
 
-interface LoadedDocumentsState {
-  subjectId: string;
-  items: DocumentDto[];
+type AbaDisciplina = "chat" | "simulado" | "materiais";
+
+interface EstadoDocumentosCarregados {
+  disciplinaId: string;
+  itens: DocumentoDto[];
 }
 
 export default function Home() {
-  const [subjects, setSubjects] = useState<SubjectDto[]>([]);
-  const [selectedSubjectId, setSelectedSubjectId] = useState<string | null>(
-    null
-  );
-  const [loadedDocuments, setLoadedDocuments] =
-    useState<LoadedDocumentsState | null>(null);
-  const [isLoadingSubjects, setIsLoadingSubjects] = useState(true);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const [disciplinas, setDisciplinas] = useState<DisciplinaDto[]>([]);
+  const [disciplinaSelecionadaId, setDisciplinaSelecionadaId] = useState<
+    string | null
+  >(null);
+  const [abaAtiva, setAbaAtiva] = useState<AbaDisciplina>("chat");
+  const [documentosCarregados, setDocumentosCarregados] =
+    useState<EstadoDocumentosCarregados | null>(null);
+  const [carregandoDisciplinas, setCarregandoDisciplinas] = useState(true);
+  const [erroCarregamento, setErroCarregamento] = useState<string | null>(null);
 
-  const selectedSubject = useMemo(
+  const disciplinaSelecionada = useMemo(
     () =>
-      subjects.find((subject) => subject.id === selectedSubjectId) ?? null,
-    [subjects, selectedSubjectId]
+      disciplinas.find((item) => item.id === disciplinaSelecionadaId) ?? null,
+    [disciplinas, disciplinaSelecionadaId]
   );
 
-  const documents =
-    selectedSubjectId && loadedDocuments?.subjectId === selectedSubjectId
-      ? loadedDocuments.items
+  const documentos =
+    disciplinaSelecionadaId &&
+    documentosCarregados?.disciplinaId === disciplinaSelecionadaId
+      ? documentosCarregados.itens
       : [];
 
-  const isLoadingDocuments = Boolean(
-    selectedSubjectId && loadedDocuments?.subjectId !== selectedSubjectId
+  const carregandoDocumentos = Boolean(
+    disciplinaSelecionadaId &&
+      documentosCarregados?.disciplinaId !== disciplinaSelecionadaId
   );
 
   useEffect(() => {
-    let cancelled = false;
+    let cancelado = false;
 
-    async function loadInitialSubjects() {
+    async function carregarDisciplinasIniciais() {
       try {
-        const response = await fetch("/api/subjects");
-        const data: unknown = await response.json();
+        const resposta = await fetch("/api/subjects");
+        const dados: unknown = await resposta.json();
 
-        if (cancelled) {
+        if (cancelado) {
           return;
         }
 
-        if (!response.ok) {
-          setLoadError("Não foi possível carregar as disciplinas.");
+        if (!resposta.ok) {
+          setErroCarregamento("Não foi possível carregar as disciplinas.");
           return;
         }
 
         if (
-          typeof data === "object" &&
-          data !== null &&
-          "subjects" in data &&
-          Array.isArray((data as Record<string, unknown>).subjects)
+          typeof dados === "object" &&
+          dados !== null &&
+          "subjects" in dados &&
+          Array.isArray((dados as Record<string, unknown>).subjects)
         ) {
-          const list = (data as { subjects: SubjectDto[] }).subjects;
-          setSubjects(list);
-          setSelectedSubjectId((current) => {
-            if (current && list.some((item) => item.id === current)) {
-              return current;
+          const lista = (dados as { subjects: DisciplinaDto[] }).subjects;
+          setDisciplinas(lista);
+          setDisciplinaSelecionadaId((atual) => {
+            if (atual && lista.some((item) => item.id === atual)) {
+              return atual;
             }
-            return list[0]?.id ?? null;
+            return lista[0]?.id ?? null;
           });
         }
-      } catch (error: unknown) {
-        if (!cancelled) {
-          const msg =
-            error instanceof Error
+      } catch (erro: unknown) {
+        if (!cancelado) {
+          const mensagem =
+            erro instanceof Error
               ? "Erro de conexão ao buscar disciplinas."
               : "Erro inesperado.";
-          setLoadError(msg);
+          setErroCarregamento(mensagem);
         }
       } finally {
-        if (!cancelled) {
-          setIsLoadingSubjects(false);
+        if (!cancelado) {
+          setCarregandoDisciplinas(false);
         }
       }
     }
 
-    void loadInitialSubjects();
+    void carregarDisciplinasIniciais();
 
     return () => {
-      cancelled = true;
+      cancelado = true;
     };
   }, []);
 
   useEffect(() => {
-    if (!selectedSubjectId) {
+    if (!disciplinaSelecionadaId) {
       return;
     }
 
-    const activeId = selectedSubjectId;
-    let cancelled = false;
+    const idAtivo = disciplinaSelecionadaId;
+    let cancelado = false;
 
-    async function fetchDocuments() {
+    async function carregarDocumentos() {
       try {
-        const response = await fetch(`/api/subjects/${activeId}/documents`);
-        const data: unknown = await response.json();
+        const resposta = await fetch(`/api/subjects/${idAtivo}/documents`);
+        const dados: unknown = await resposta.json();
 
-        if (cancelled) {
+        if (cancelado) {
           return;
         }
 
         if (
-          response.ok &&
-          typeof data === "object" &&
-          data !== null &&
-          "documents" in data &&
-          Array.isArray((data as Record<string, unknown>).documents)
+          resposta.ok &&
+          typeof dados === "object" &&
+          dados !== null &&
+          "documents" in dados &&
+          Array.isArray((dados as Record<string, unknown>).documents)
         ) {
-          setLoadedDocuments({
-            subjectId: activeId,
-            items: (data as { documents: DocumentDto[] }).documents,
+          setDocumentosCarregados({
+            disciplinaId: idAtivo,
+            itens: (dados as { documents: DocumentoDto[] }).documents,
           });
           return;
         }
 
-        setLoadedDocuments({ subjectId: activeId, items: [] });
-      } catch (error: unknown) {
-        const msg =
-          error instanceof Error ? error.message : "Erro ao buscar materiais";
-        console.error(msg);
-        if (!cancelled) {
-          setLoadedDocuments({ subjectId: activeId, items: [] });
+        setDocumentosCarregados({ disciplinaId: idAtivo, itens: [] });
+      } catch (erro: unknown) {
+        const detalhe =
+          erro instanceof Error ? erro.message : "Erro ao buscar materiais";
+        console.error(detalhe);
+        if (!cancelado) {
+          setDocumentosCarregados({ disciplinaId: idAtivo, itens: [] });
         }
       }
     }
 
-    void fetchDocuments();
+    void carregarDocumentos();
 
     return () => {
-      cancelled = true;
+      cancelado = true;
     };
-  }, [selectedSubjectId]);
+  }, [disciplinaSelecionadaId]);
 
-  function handleSubjectCreated(created: SubjectDto) {
-    setSubjects((prev) => [created, ...prev]);
-    setSelectedSubjectId(created.id);
-    setLoadedDocuments({ subjectId: created.id, items: [] });
+  function lidarComDisciplinaCriada(criada: DisciplinaDto) {
+    setDisciplinas((anterior) => [criada, ...anterior]);
+    setDisciplinaSelecionadaId(criada.id);
+    setDocumentosCarregados({ disciplinaId: criada.id, itens: [] });
+    setAbaAtiva("materiais");
   }
 
-  function handleSubjectDeleted(deletedId: string) {
-    setSubjects((prev) => {
-      const remaining = prev.filter((item) => item.id !== deletedId);
-      if (selectedSubjectId === deletedId) {
-        setSelectedSubjectId(remaining[0]?.id ?? null);
+  function lidarComDisciplinaExcluida(excluidaId: string) {
+    setDisciplinas((anterior) => {
+      const restantes = anterior.filter((item) => item.id !== excluidaId);
+      if (disciplinaSelecionadaId === excluidaId) {
+        setDisciplinaSelecionadaId(restantes[0]?.id ?? null);
       }
-      return remaining;
+      return restantes;
     });
   }
 
-  function handleDocumentsUploaded(newDocs: DocumentDto[]) {
-    if (!selectedSubjectId) {
+  function lidarComDocumentosEnviados(novos: DocumentoDto[]) {
+    if (!disciplinaSelecionadaId) {
       return;
     }
 
-    setLoadedDocuments((prev) => ({
-      subjectId: selectedSubjectId,
-      items:
-        prev?.subjectId === selectedSubjectId
-          ? [...newDocs, ...prev.items]
-          : newDocs,
+    setDocumentosCarregados((anterior) => ({
+      disciplinaId: disciplinaSelecionadaId,
+      itens:
+        anterior?.disciplinaId === disciplinaSelecionadaId
+          ? [...novos, ...anterior.itens]
+          : novos,
     }));
 
-    setSubjects((prev) =>
-      prev.map((subject) =>
-        subject.id === selectedSubjectId
+    setDisciplinas((anterior) =>
+      anterior.map((disciplina) =>
+        disciplina.id === disciplinaSelecionadaId
           ? {
-              ...subject,
-              documentCount: subject.documentCount + newDocs.length,
+              ...disciplina,
+              documentCount: disciplina.documentCount + novos.length,
             }
-          : subject
+          : disciplina
       )
     );
   }
 
   return (
     <div className="flex min-h-screen flex-col bg-zinc-950 text-zinc-100 md:flex-row">
-      <SubjectSidebar
-        subjects={subjects}
-        selectedSubjectId={selectedSubjectId}
-        isLoadingSubjects={isLoadingSubjects}
-        onSelectSubject={setSelectedSubjectId}
-        onSubjectCreated={handleSubjectCreated}
-        onSubjectDeleted={handleSubjectDeleted}
+      <BarraLateralDisciplinas
+        disciplinas={disciplinas}
+        disciplinaSelecionadaId={disciplinaSelecionadaId}
+        carregandoDisciplinas={carregandoDisciplinas}
+        aoSelecionarDisciplina={setDisciplinaSelecionadaId}
+        aoCriarDisciplina={lidarComDisciplinaCriada}
+        aoExcluirDisciplina={lidarComDisciplinaExcluida}
       />
 
       <main className="flex-1 overflow-y-auto">
         <div className="mx-auto flex w-full max-w-4xl flex-col gap-6 px-4 py-8 sm:px-8">
-          {loadError && (
+          {erroCarregamento && (
             <div
               role="alert"
               className="rounded-xl border border-red-900/60 bg-red-950/50 px-4 py-3 text-sm text-red-300"
             >
-              {loadError}
+              {erroCarregamento}
             </div>
           )}
 
-          {!selectedSubject ? (
+          {!disciplinaSelecionada ? (
             <div className="flex min-h-[60vh] flex-col items-center justify-center rounded-2xl border border-dashed border-zinc-800 bg-zinc-900/30 p-10 text-center">
               <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-indigo-500/15 text-indigo-400 ring-1 ring-indigo-500/30">
                 <BookOpen className="h-6 w-6" />
@@ -212,23 +226,23 @@ export default function Home() {
                 Selecione ou crie uma disciplina
               </h2>
               <p className="mt-1 max-w-md text-sm text-zinc-400">
-                Use o botão &ldquo;Nova Disciplina&rdquo; na barra lateral
-                para criar um repositório dedicado de materiais acadêmicos e
-                indexar seus PDFs.
+                Use o botão &ldquo;Nova Disciplina&rdquo; na barra lateral para
+                criar um repositório dedicado de materiais acadêmicos e começar
+                a estudar.
               </p>
             </div>
           ) : (
             <>
-              <header className="flex flex-wrap items-start justify-between gap-4 rounded-2xl border border-zinc-800/90 bg-zinc-900/60 p-6">
+              <header className="space-y-5 rounded-2xl border border-zinc-800/90 bg-zinc-900/60 p-6">
                 <div className="space-y-2">
                   <div className="flex flex-wrap items-center gap-2.5">
-                    {selectedSubject.code && (
+                    {disciplinaSelecionada.code && (
                       <span className="rounded-lg bg-indigo-500/15 px-2.5 py-1 font-mono text-xs font-semibold text-indigo-300 ring-1 ring-indigo-500/30">
-                        {selectedSubject.code}
+                        {disciplinaSelecionada.code}
                       </span>
                     )}
                     <h2 className="text-xl font-semibold tracking-tight text-zinc-100 sm:text-2xl">
-                      {selectedSubject.name}
+                      {disciplinaSelecionada.name}
                     </h2>
                   </div>
 
@@ -236,34 +250,102 @@ export default function Home() {
                     <span className="inline-flex items-center gap-1.5">
                       <Layers className="h-3.5 w-3.5 text-indigo-400" />
                       <span>
-                        {selectedSubject.documentCount}{" "}
-                        {selectedSubject.documentCount === 1
+                        {disciplinaSelecionada.documentCount}{" "}
+                        {disciplinaSelecionada.documentCount === 1
                           ? "material indexado"
                           : "materiais indexados"}
                       </span>
                     </span>
                     <span className="inline-flex items-center gap-1.5 font-mono text-[11px] text-zinc-500">
                       <Database className="h-3.5 w-3.5 text-zinc-500" />
-                      <span>{selectedSubject.fileSearchStoreName}</span>
+                      <span>{disciplinaSelecionada.fileSearchStoreName}</span>
                     </span>
                   </div>
                 </div>
+
+                <nav
+                  aria-label="Abas da disciplina"
+                  className="grid grid-cols-3 gap-2 rounded-xl border border-zinc-800/90 bg-zinc-950/80 p-1.5"
+                >
+                  <button
+                    type="button"
+                    onClick={() => setAbaAtiva("chat")}
+                    className={`flex cursor-pointer items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-medium transition sm:text-sm ${
+                      abaAtiva === "chat"
+                        ? "bg-indigo-600 text-white shadow-xs"
+                        : "text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200"
+                    }`}
+                  >
+                    <MessageSquare className="h-4 w-4 shrink-0" />
+                    <span>Chat Tutor</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setAbaAtiva("simulado")}
+                    className={`flex cursor-pointer items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-medium transition sm:text-sm ${
+                      abaAtiva === "simulado"
+                        ? "bg-indigo-600 text-white shadow-xs"
+                        : "text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200"
+                    }`}
+                  >
+                    <ClipboardCheck className="h-4 w-4 shrink-0" />
+                    <span>Simulado</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setAbaAtiva("materiais")}
+                    className={`flex cursor-pointer items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-medium transition sm:text-sm ${
+                      abaAtiva === "materiais"
+                        ? "bg-indigo-600 text-white shadow-xs"
+                        : "text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200"
+                    }`}
+                  >
+                    <FolderOpen className="h-4 w-4 shrink-0" />
+                    <span>Materiais</span>
+                    <span
+                      className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${
+                        abaAtiva === "materiais"
+                          ? "bg-white/20 text-white"
+                          : "bg-zinc-800 text-zinc-300"
+                      }`}
+                    >
+                      {disciplinaSelecionada.documentCount}
+                    </span>
+                  </button>
+                </nav>
               </header>
 
-              <DocumentPanel
-                key={`docs-${selectedSubject.id}`}
-                subjectId={selectedSubject.id}
-                documents={documents}
-                isLoadingDocuments={isLoadingDocuments}
-                onDocumentsUploaded={handleDocumentsUploaded}
-              />
+              <div className={abaAtiva === "chat" ? "block" : "hidden"}>
+                <ChatTutor
+                  key={`chat-${disciplinaSelecionada.id}`}
+                  disciplinaId={disciplinaSelecionada.id}
+                  nomeDisciplina={disciplinaSelecionada.name}
+                  quantidadeDocumentos={disciplinaSelecionada.documentCount}
+                  aoAbrirAbaMateriais={() => setAbaAtiva("materiais")}
+                />
+              </div>
 
-              <QuickQueryPanel
-                key={`ask-${selectedSubject.id}`}
-                subjectId={selectedSubject.id}
-                subjectName={selectedSubject.name}
-                documentCount={selectedSubject.documentCount}
-              />
+              <div className={abaAtiva === "simulado" ? "block" : "hidden"}>
+                <GeradorSimulado
+                  key={`simulado-${disciplinaSelecionada.id}`}
+                  disciplinaId={disciplinaSelecionada.id}
+                  nomeDisciplina={disciplinaSelecionada.name}
+                  quantidadeDocumentos={disciplinaSelecionada.documentCount}
+                  aoAbrirAbaMateriais={() => setAbaAtiva("materiais")}
+                />
+              </div>
+
+              <div className={abaAtiva === "materiais" ? "block" : "hidden"}>
+                <PainelMateriais
+                  key={`materiais-${disciplinaSelecionada.id}`}
+                  disciplinaId={disciplinaSelecionada.id}
+                  documentos={documentos}
+                  carregandoDocumentos={carregandoDocumentos}
+                  aoEnviarDocumentos={lidarComDocumentosEnviados}
+                />
+              </div>
             </>
           )}
         </div>

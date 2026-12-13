@@ -1,26 +1,30 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { SUBJECT_MATERIAL_TYPES } from "@/lib/gemini/types";
+import { TIPOS_MATERIAL_DISCIPLINA } from "@/lib/gemini/tipos";
+import { ErroDisciplinaNaoEncontrada } from "@/lib/servicos/disciplina-servico";
 import {
-  listDocumentsBySubject,
-  uploadDocumentsForSubject,
-} from "@/lib/services/document-service";
-import { SubjectNotFoundError } from "@/lib/services/subject-service";
-import { hasValidPdfSignature, pdfFileSchema } from "@/lib/validators/pdf";
+  enviarDocumentosDaDisciplina,
+  listarDocumentosPorDisciplina,
+} from "@/lib/servicos/documento-servico";
+import {
+  esquemaArquivoPdf,
+  possuiAssinaturaPdfValida,
+} from "@/lib/validadores/pdf";
 
-const subjectIdSchema = z
+const esquemaIdDisciplina = z
   .string()
   .trim()
   .min(1, "Identificador da disciplina inválido.")
   .max(64, "Identificador da disciplina inválido.");
 
-const uploadDocumentsSchema = z.object({
+const esquemaUploadDocumentos = z.object({
   files: z
-    .array(pdfFileSchema)
+    .array(esquemaArquivoPdf)
     .min(1, "Selecione pelo menos um arquivo PDF.")
     .max(10, "Envie no máximo 10 arquivos PDF por vez."),
-  materialType: z.enum(SUBJECT_MATERIAL_TYPES, {
-    error: "Selecione um tipo de material válido (Slide, Lista, Prova ou Resumo).",
+  materialType: z.enum(TIPOS_MATERIAL_DISCIPLINA, {
+    error:
+      "Selecione um tipo de material válido (Slide, Lista, Prova ou Resumo).",
   }),
 });
 
@@ -30,8 +34,8 @@ export async function GET(
 ): Promise<NextResponse> {
   const { id } = await params;
 
-  const parsedId = subjectIdSchema.safeParse(id);
-  if (!parsedId.success) {
+  const idValidado = esquemaIdDisciplina.safeParse(id);
+  if (!idValidado.success) {
     return NextResponse.json(
       { error: "Identificador da disciplina inválido." },
       { status: 400 }
@@ -39,20 +43,20 @@ export async function GET(
   }
 
   try {
-    const documents = await listDocumentsBySubject(parsedId.data);
+    const documents = await listarDocumentosPorDisciplina(idValidado.data);
     return NextResponse.json({ documents });
-  } catch (error: unknown) {
-    if (error instanceof SubjectNotFoundError) {
+  } catch (erro: unknown) {
+    if (erro instanceof ErroDisciplinaNaoEncontrada) {
       return NextResponse.json(
         { error: "Disciplina não encontrada." },
         { status: 404 }
       );
     }
 
-    const detail = error instanceof Error ? error.message : "Erro inesperado";
+    const detalhe = erro instanceof Error ? erro.message : "Erro inesperado";
     console.error(
       "[GET /api/subjects/[id]/documents] Falha ao listar materiais:",
-      detail
+      detalhe
     );
     return NextResponse.json(
       { error: "Não foi possível carregar os materiais da disciplina." },
@@ -67,8 +71,8 @@ export async function POST(
 ): Promise<NextResponse> {
   const { id } = await params;
 
-  const parsedId = subjectIdSchema.safeParse(id);
-  if (!parsedId.success) {
+  const idValidado = esquemaIdDisciplina.safeParse(id);
+  if (!idValidado.success) {
     return NextResponse.json(
       { error: "Identificador da disciplina inválido." },
       { status: 400 }
@@ -86,12 +90,12 @@ export async function POST(
   let formData: FormData;
   try {
     formData = await request.formData();
-  } catch (error: unknown) {
-    const detail =
-      error instanceof Error ? error.message : "FormData malformado";
+  } catch (erro: unknown) {
+    const detalhe =
+      erro instanceof Error ? erro.message : "FormData malformado";
     console.error(
       "[POST /api/subjects/[id]/documents] Erro no formData:",
-      detail
+      detalhe
     );
     return NextResponse.json(
       { error: "Não foi possível ler os arquivos enviados." },
@@ -99,54 +103,55 @@ export async function POST(
     );
   }
 
-  const rawFiles = formData.getAll("files");
-  const entries = rawFiles.length > 0 ? rawFiles : formData.getAll("file");
+  const arquivosLista = formData.getAll("files");
+  const entradas =
+    arquivosLista.length > 0 ? arquivosLista : formData.getAll("file");
 
-  const parsed = uploadDocumentsSchema.safeParse({
-    files: entries,
+  const validacao = esquemaUploadDocumentos.safeParse({
+    files: entradas,
     materialType: formData.get("materialType"),
   });
 
-  if (!parsed.success) {
-    const firstIssue = parsed.error.issues[0]?.message;
+  if (!validacao.success) {
+    const primeiroErro = validacao.error.issues[0]?.message;
     return NextResponse.json(
-      { error: firstIssue ?? "Dados de upload inválidos." },
+      { error: primeiroErro ?? "Dados de upload inválidos." },
       { status: 400 }
     );
   }
 
   try {
-    for (const file of parsed.data.files) {
-      const validSignature = await hasValidPdfSignature(file);
-      if (!validSignature) {
+    for (const arquivo of validacao.data.files) {
+      const assinaturaValida = await possuiAssinaturaPdfValida(arquivo);
+      if (!assinaturaValida) {
         return NextResponse.json(
           {
-            error: `O conteúdo do arquivo "${file.name}" não corresponde a um PDF válido.`,
+            error: `O conteúdo do arquivo "${arquivo.name}" não corresponde a um PDF válido.`,
           },
           { status: 400 }
         );
       }
     }
 
-    const documents = await uploadDocumentsForSubject({
-      subjectId: parsedId.data,
-      files: parsed.data.files,
-      materialType: parsed.data.materialType,
+    const documents = await enviarDocumentosDaDisciplina({
+      disciplinaId: idValidado.data,
+      arquivos: validacao.data.files,
+      tipoMaterial: validacao.data.materialType,
     });
 
     return NextResponse.json({ documents }, { status: 201 });
-  } catch (error: unknown) {
-    if (error instanceof SubjectNotFoundError) {
+  } catch (erro: unknown) {
+    if (erro instanceof ErroDisciplinaNaoEncontrada) {
       return NextResponse.json(
         { error: "Disciplina não encontrada." },
         { status: 404 }
       );
     }
 
-    const detail = error instanceof Error ? error.message : "Erro inesperado";
+    const detalhe = erro instanceof Error ? erro.message : "Erro inesperado";
     console.error(
       "[POST /api/subjects/[id]/documents] Falha ao indexar PDFs:",
-      detail
+      detalhe
     );
     return NextResponse.json(
       {

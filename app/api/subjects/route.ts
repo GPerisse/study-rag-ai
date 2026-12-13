@@ -1,8 +1,11 @@
 import { connection, NextResponse } from "next/server";
 import { z } from "zod";
-import { createSubject, listSubjects } from "@/lib/services/subject-service";
+import {
+  criarDisciplina,
+  listarDisciplinas,
+} from "@/lib/servicos/disciplina-servico";
 
-const createSubjectSchema = z.object({
+const esquemaCriarDisciplina = z.object({
   name: z
     .string({ error: "Informe o nome da disciplina." })
     .trim()
@@ -19,11 +22,11 @@ export async function GET(): Promise<NextResponse> {
   await connection();
 
   try {
-    const subjects = await listSubjects();
+    const subjects = await listarDisciplinas();
     return NextResponse.json({ subjects });
-  } catch (error: unknown) {
-    const detail = error instanceof Error ? error.message : "Erro inesperado";
-    console.error("[GET /api/subjects] Falha ao listar disciplinas:", detail);
+  } catch (erro: unknown) {
+    const detalhe = erro instanceof Error ? erro.message : "Erro inesperado";
+    console.error("[GET /api/subjects] Falha ao listar disciplinas:", detalhe);
     return NextResponse.json(
       { error: "Não foi possível carregar as disciplinas cadastradas." },
       { status: 500 }
@@ -32,38 +35,38 @@ export async function GET(): Promise<NextResponse> {
 }
 
 export async function POST(request: Request): Promise<NextResponse> {
-  let rawBody: unknown;
+  let corpoBruto: unknown;
 
   try {
-    rawBody = await request.json();
-  } catch (error: unknown) {
-    const detail = error instanceof Error ? error.message : "JSON inválido";
-    console.error("[POST /api/subjects] Corpo inválido:", detail);
+    corpoBruto = await request.json();
+  } catch (erro: unknown) {
+    const detalhe = erro instanceof Error ? erro.message : "JSON inválido";
+    console.error("[POST /api/subjects] Corpo inválido:", detalhe);
     return NextResponse.json(
       { error: "Formato de requisição inválido. Envie um JSON válido." },
       { status: 400 }
     );
   }
 
-  const parsed = createSubjectSchema.safeParse(rawBody);
-  if (!parsed.success) {
-    const firstIssue = parsed.error.issues[0]?.message;
+  const validacao = esquemaCriarDisciplina.safeParse(corpoBruto);
+  if (!validacao.success) {
+    const primeiroErro = validacao.error.issues[0]?.message;
     return NextResponse.json(
-      { error: firstIssue ?? "Dados da disciplina inválidos." },
+      { error: primeiroErro ?? "Dados da disciplina inválidos." },
       { status: 400 }
     );
   }
 
   try {
-    const subject = await createSubject({
-      name: parsed.data.name,
-      code: parsed.data.code || undefined,
+    const subject = await criarDisciplina({
+      nome: validacao.data.name,
+      codigo: validacao.data.code || undefined,
     });
 
     return NextResponse.json({ subject }, { status: 201 });
-  } catch (error: unknown) {
-    const detail = error instanceof Error ? error.message : "Erro inesperado";
-    console.error("[POST /api/subjects] Falha ao criar disciplina:", detail);
+  } catch (erro: unknown) {
+    const detalhe = erro instanceof Error ? erro.message : "Erro inesperado";
+    console.error("[POST /api/subjects] Falha ao criar disciplina:", detalhe);
     return NextResponse.json(
       {
         error:

@@ -1,34 +1,25 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import {
-  askStudyAssistant,
-  createStudyStore,
-  uploadDocumentToStore,
-} from "@/lib/gemini/file-search";
-import { MATERIAL_TYPES } from "@/lib/gemini/types";
+  consultarTutorEstudo,
+  criarRepositorioEstudo,
+  enviarDocumentoParaRepositorio,
+} from "@/lib/gemini/busca-arquivos";
+import { TIPOS_MATERIAL_POC } from "@/lib/gemini/tipos";
+import {
+  esquemaArquivoPdf,
+  possuiAssinaturaPdfValida,
+} from "@/lib/validadores/pdf";
 
-const MAX_PDF_SIZE_BYTES = 15 * 1024 * 1024;
-const PDF_HEADER_SIGNATURE = "%PDF-";
-
-const pocRagSchema = z.object({
-  file: z
-    .instanceof(File, { message: "Envie um ficheiro PDF válido." })
-    .refine((file) => file.size > 0, {
-      message: "O ficheiro PDF enviado está vazio.",
-    })
-    .refine((file) => file.size <= MAX_PDF_SIZE_BYTES, {
-      message: "O ficheiro PDF excede o tamanho máximo permitido de 15MB.",
-    })
-    .refine((file) => file.type === "application/pdf", {
-      message: "Tipo de ficheiro inválido. Apenas application/pdf é permitido.",
-    }),
+const esquemaPocRag = z.object({
+  file: esquemaArquivoPdf,
   disciplina: z
     .string({ error: "Informe o nome da disciplina." })
     .trim()
     .min(2, "O nome da disciplina deve ter pelo menos 2 caracteres.")
     .max(120, "O nome da disciplina deve ter no máximo 120 caracteres."),
-  tipo: z.enum(MATERIAL_TYPES, {
-    error: "O tipo do material deve ser slide, lista ou prova.",
+  tipo: z.enum(TIPOS_MATERIAL_POC, {
+    error: "O tipo do material deve ser slide, lista, prova ou resumo.",
   }),
   question: z
     .string({ error: "Informe a pergunta do estudante." })
@@ -45,19 +36,15 @@ const pocRagSchema = z.object({
     .optional(),
 });
 
-async function hasValidPdfSignature(file: File): Promise<boolean> {
-  const headerBytes = new Uint8Array(await file.slice(0, 5).arrayBuffer());
-  const header = new TextDecoder("ascii").decode(headerBytes);
-  return header === PDF_HEADER_SIGNATURE;
-}
-
-function getOptionalString(value: FormDataEntryValue | null): string | undefined {
-  if (typeof value !== "string") {
+function obterTextoOpcional(
+  valor: FormDataEntryValue | null
+): string | undefined {
+  if (typeof valor !== "string") {
     return undefined;
   }
 
-  const trimmed = value.trim();
-  return trimmed.length > 0 ? trimmed : undefined;
+  const limpo = valor.trim();
+  return limpo.length > 0 ? limpo : undefined;
 }
 
 export async function POST(request: Request): Promise<NextResponse> {
@@ -72,62 +59,69 @@ export async function POST(request: Request): Promise<NextResponse> {
   let formData: FormData;
   try {
     formData = await request.formData();
-  } catch (error: unknown) {
-    const message = error instanceof Error ? error.message : "FormData inválido";
-    console.error("[poc-rag] Erro ao ler multipart/form-data:", message);
+  } catch (erro: unknown) {
+    const detalhe = erro instanceof Error ? erro.message : "FormData inválido";
+    console.error("[poc-rag] Erro ao ler multipart/form-data:", detalhe);
     return NextResponse.json(
       { error: "Não foi possível processar os dados enviados no formulário." },
       { status: 400 }
     );
   }
 
-  const parsed = pocRagSchema.safeParse({
+  const validacao = esquemaPocRag.safeParse({
     file: formData.get("file"),
     disciplina: formData.get("disciplina"),
     tipo: formData.get("tipo"),
     question: formData.get("question"),
-    storeName: getOptionalString(formData.get("storeName")),
+    storeName: obterTextoOpcional(formData.get("storeName")),
   });
 
-  if (!parsed.success) {
-    const firstIssue = parsed.error.issues[0]?.message;
+  if (!validacao.success) {
+    const primeiroErro = validacao.error.issues[0]?.message;
     return NextResponse.json(
-      { error: firstIssue ?? "Dados de entrada inválidos." },
+      { error: primeiroErro ?? "Dados de entrada inválidos." },
       { status: 400 }
     );
   }
 
-  const { file, disciplina, tipo, question, storeName: existingStoreName } =
-    parsed.data;
+  const {
+    file,
+    disciplina,
+    tipo,
+    question,
+    storeName: storeExistente,
+  } = validacao.data;
 
   try {
-    const isPdf = await hasValidPdfSignature(file);
-    if (!isPdf) {
+    const assinaturaValida = await possuiAssinaturaPdfValida(file);
+    if (!assinaturaValida) {
       return NextResponse.json(
-        { error: "O conteúdo do ficheiro não corresponde a um PDF válido." },
+        { error: "O conteúdo do arquivo não corresponde a um PDF válido." },
         { status: 400 }
       );
     }
 
-    const activeStoreName =
-      existingStoreName ??
-      (await createStudyStore(`poc-${disciplina.toLowerCase().slice(0, 32)}-${Date.now()}`));
+    const storeAtivo =
+      storeExistente ??
+      (await criarRepositorioEstudo(
+        `poc-${disciplina.toLowerCase().slice(0, 32)}-${Date.now()}`
+      ));
 
-    await uploadDocumentToStore(activeStoreName, file, {
+    await enviarDocumentoParaRepositorio(storeAtivo, file, {
       disciplina,
       tipo,
     });
 
-    const result = await askStudyAssistant(activeStoreName, question);
+    const resultado = await consultarTutorEstudo(storeAtivo, question);
 
     return NextResponse.json({
-      answer: result.answer,
-      citations: result.citations,
-      storeName: activeStoreName,
+      answer: resultado.answer,
+      citations: resultado.citations,
+      storeName: storeAtivo,
     });
-  } catch (error: unknown) {
-    const detail = error instanceof Error ? error.message : "Erro inesperado";
-    console.error("[poc-rag] Falha ao processar consulta RAG:", detail);
+  } catch (erro: unknown) {
+    const detalhe = erro instanceof Error ? erro.message : "Erro inesperado";
+    console.error("[poc-rag] Falha ao processar consulta RAG:", detalhe);
 
     return NextResponse.json(
       {

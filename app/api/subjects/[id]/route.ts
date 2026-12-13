@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import {
-  removeSubject,
-  SubjectNotFoundError,
-} from "@/lib/services/subject-service";
+  ErroDisciplinaNaoEncontrada,
+  excluirDisciplina,
+} from "@/lib/servicos/disciplina-servico";
 
-const subjectIdSchema = z
+const esquemaIdDisciplina = z
   .string()
   .trim()
   .min(1, "Identificador da disciplina inválido.")
@@ -17,8 +17,8 @@ export async function DELETE(
 ): Promise<NextResponse> {
   const { id } = await params;
 
-  const parsedId = subjectIdSchema.safeParse(id);
-  if (!parsedId.success) {
+  const idValidado = esquemaIdDisciplina.safeParse(id);
+  if (!idValidado.success) {
     return NextResponse.json(
       { error: "Identificador da disciplina inválido." },
       { status: 400 }
@@ -26,18 +26,18 @@ export async function DELETE(
   }
 
   try {
-    await removeSubject(parsedId.data);
+    await excluirDisciplina(idValidado.data);
     return NextResponse.json({ deleted: true });
-  } catch (error: unknown) {
-    if (error instanceof SubjectNotFoundError) {
+  } catch (erro: unknown) {
+    if (erro instanceof ErroDisciplinaNaoEncontrada) {
       return NextResponse.json(
         { error: "Disciplina não encontrada." },
         { status: 404 }
       );
     }
 
-    const detail = error instanceof Error ? error.message : "Erro inesperado";
-    console.error("[DELETE /api/subjects/[id]] Falha ao excluir:", detail);
+    const detalhe = erro instanceof Error ? erro.message : "Erro inesperado";
+    console.error("[DELETE /api/subjects/[id]] Falha ao excluir:", detalhe);
     return NextResponse.json(
       { error: "Não foi possível excluir a disciplina." },
       { status: 500 }
