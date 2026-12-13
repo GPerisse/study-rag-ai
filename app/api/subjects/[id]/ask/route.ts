@@ -1,8 +1,16 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { consultarTutorEstudo } from "@/lib/gemini/busca-arquivos";
-import { TIPOS_MATERIAL_DISCIPLINA } from "@/lib/gemini/tipos";
+import {
+  TIPOS_MATERIAL_DISCIPLINA,
+  type ImagemInlineGemini,
+} from "@/lib/gemini/tipos";
 import { buscarDisciplinaPorId } from "@/lib/servicos/disciplina-servico";
+import {
+  ErroValidacaoImagem,
+  esquemaListaImagensChat,
+  validarEConverterImagemChat,
+} from "@/lib/validadores/imagem";
 
 const esquemaIdDisciplina = z
   .string()
@@ -12,24 +20,89 @@ const esquemaIdDisciplina = z
 
 const LIMITE_MAXIMO_PERGUNTA = 20_000;
 const LIMITE_MAXIMO_HISTORICO = 30_000;
+const PERGUNTA_PADRAO_COM_IMAGEM =
+  "Analise a imagem enviada e explique seu conteúdo com base nos materiais da disciplina.";
 
 const esquemaTurnoHistorico = z.object({
   role: z.enum(["user", "assistant"]),
   content: z.string().trim().min(1).max(LIMITE_MAXIMO_HISTORICO),
 });
 
-const esquemaConsultaTutor = z.object({
-  question: z
-    .string({ error: "Informe a sua pergunta." })
-    .trim()
-    .min(2, "A pergunta deve ter pelo menos 2 caracteres.")
-    .max(
-      LIMITE_MAXIMO_PERGUNTA,
-      "A pergunta deve ter no máximo 20.000 caracteres."
-    ),
-  materialType: z.enum(TIPOS_MATERIAL_DISCIPLINA).optional(),
-  history: z.array(esquemaTurnoHistorico).max(16).optional(),
-});
+const esquemaConsultaTutor = z
+  .object({
+    question: z
+      .string({ error: "Informe a sua pergunta." })
+      .trim()
+      .max(
+        LIMITE_MAXIMO_PERGUNTA,
+        "A pergunta deve ter no máximo 20.000 caracteres."
+      ),
+    materialType: z.enum(TIPOS_MATERIAL_DISCIPLINA).optional(),
+    history: z.array(esquemaTurnoHistorico).max(16).optional(),
+    images: esquemaListaImagensChat.default([]),
+  })
+  .superRefine((dados, ctx) => {
+    if (dados.images.length === 0 && dados.question.length < 2) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["question"],
+        message:
+          "A pergunta deve ter pelo menos 2 caracteres (ou anexe uma imagem).",
+      });
+    }
+  });
+
+function obterTextoOpcionalForm(
+  valor: FormDataEntryValue | null
+): string | undefined {
+  if (typeof valor !== "string") {
+    return undefined;
+  }
+
+  const limpo = valor.trim();
+  return limpo.length > 0 ? limpo : undefined;
+}
+
+async function extrairEntradaRequisicao(request: Request): Promise<unknown> {
+  const contentType = (request.headers.get("content-type") ?? "").toLowerCase();
+
+  if (contentType.includes("multipart/form-data")) {
+    const formData = await request.formData();
+    const campoPergunta = formData.get("question");
+    const perguntaBruta =
+      typeof campoPergunta === "string" ? campoPergunta : "";
+    const tipoMaterialBruto = obterTextoOpcionalForm(
+      formData.get("materialType")
+    );
+    const historicoTexto = obterTextoOpcionalForm(formData.get("history"));
+
+    let historicoInterpretado: unknown = undefined;
+    if (historicoTexto) {
+      historicoInterpretado = JSON.parse(historicoTexto);
+    }
+
+    const entradasImagens = formData.getAll("images");
+    const arquivosImagem =
+      entradasImagens.length > 0 ? entradasImagens : formData.getAll("image");
+
+    return {
+      question: perguntaBruta,
+      materialType: tipoMaterialBruto,
+      history: historicoInterpretado,
+      images: arquivosImagem,
+    };
+  }
+
+  const corpoJson: unknown = await request.json();
+  if (typeof corpoJson === "object" && corpoJson !== null) {
+    return {
+      ...(corpoJson as Record<string, unknown>),
+      images: [],
+    };
+  }
+
+  return corpoJson;
+}
 
 export async function POST(
   request: Request,
@@ -45,25 +118,62 @@ export async function POST(
     );
   }
 
-  let corpoBruto: unknown;
+  let entradaBruta: unknown;
   try {
-    corpoBruto = await request.json();
+    entradaBruta = await extrairEntradaRequisicao(request);
   } catch (erro: unknown) {
-    const detalhe = erro instanceof Error ? erro.message : "JSON inválido";
-    console.error("[POST /api/subjects/[id]/ask] Corpo inválido:", detalhe);
+    const detalhe =
+      erro instanceof Error ? erro.message : "Corpo da requisição inválido";
+    console.error("[POST /api/subjects/[id]/ask] Entrada inválida:", detalhe);
     return NextResponse.json(
       { error: "Formato de requisição inválido." },
       { status: 400 }
     );
   }
 
-  const corpoValidado = esquemaConsultaTutor.safeParse(corpoBruto);
+  const corpoValidado = esquemaConsultaTutor.safeParse(entradaBruta);
   if (!corpoValidado.success) {
     const primeiroErro = corpoValidado.error.issues[0]?.message;
     return NextResponse.json(
-      { error: primeiroErro ?? "Pergunta inválida." },
+      { error: primeiroErro ?? "Dados da consulta inválidos." },
       { status: 400 }
     );
+  }
+
+  let imagensInline: ImagemInlineGemini[] = [];
+  if (corpoValidado.data.images.length > 0) {
+    try {
+      const convertidas = await Promise.all(
+        corpoValidado.data.images.map((arquivo) =>
+          validarEConverterImagemChat(arquivo)
+        )
+      );
+
+      imagensInline = convertidas.map((img) => ({
+        mimeType: img.mimeType,
+        data: img.base64,
+      }));
+    } catch (erroImagem: unknown) {
+      if (erroImagem instanceof ErroValidacaoImagem) {
+        return NextResponse.json(
+          { error: erroImagem.message },
+          { status: 400 }
+        );
+      }
+
+      const detalhe =
+        erroImagem instanceof Error
+          ? erroImagem.message
+          : "Falha ao ler imagem";
+      console.error(
+        "[POST /api/subjects/[id]/ask] Erro ao validar imagem:",
+        detalhe
+      );
+      return NextResponse.json(
+        { error: "Não foi possível processar as imagens anexadas." },
+        { status: 400 }
+      );
+    }
   }
 
   try {
@@ -89,12 +199,16 @@ export async function POST(
       ? `tipo="${corpoValidado.data.materialType.toLowerCase()}"`
       : undefined;
 
+    const perguntaFinal =
+      corpoValidado.data.question || PERGUNTA_PADRAO_COM_IMAGEM;
+
     const resposta = await consultarTutorEstudo(
       disciplina.fileSearchStoreName,
-      corpoValidado.data.question,
+      perguntaFinal,
       filtro,
       corpoValidado.data.history,
-      request.signal
+      request.signal,
+      imagensInline.length > 0 ? imagensInline : undefined
     );
 
     return NextResponse.json({

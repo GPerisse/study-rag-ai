@@ -33,6 +33,7 @@ export function ItemMensagemChat({
   aoRefazerResposta,
 }: ItemMensagemChatProps) {
   const ehUsuario = mensagem.autor === "usuario";
+  const possuiImagens = Boolean(mensagem.imagens && mensagem.imagens.length > 0);
   const [copiado, setCopiado] = useState(false);
   const [editando, setEditando] = useState(false);
   const [textoEdicao, setTextoEdicao] = useState(mensagem.conteudo);
@@ -80,14 +81,17 @@ export function ItemMensagemChat({
     setEditando(false);
   }
 
+  const textoEdicaoValido =
+    textoEdicao.trim().length <= limiteCaracteres &&
+    (possuiImagens || textoEdicao.trim().length >= 2);
+
   function confirmarEdicao() {
-    const limpo = textoEdicao.trim();
-    if (respondendo || limpo.length < 2 || limpo.length > limiteCaracteres) {
+    if (respondendo || !textoEdicaoValido) {
       return;
     }
 
     setEditando(false);
-    aoEditarEReenviar(mensagem.id, limpo);
+    aoEditarEReenviar(mensagem.id, textoEdicao.trim());
   }
 
   return (
@@ -109,6 +113,24 @@ export function ItemMensagemChat({
       >
         {editando ? (
           <div className="w-full space-y-3 rounded-2xl border border-indigo-500/50 bg-zinc-950/90 p-3.5">
+            {mensagem.imagens && mensagem.imagens.length > 0 && (
+              <div className="flex flex-wrap gap-2">
+                {mensagem.imagens.map((anexo) => (
+                  <div
+                    key={anexo.id}
+                    className="overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900"
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={anexo.urlPreview}
+                      alt={anexo.nome}
+                      className="h-16 w-16 object-cover"
+                    />
+                  </div>
+                ))}
+              </div>
+            )}
+
             <textarea
               rows={5}
               maxLength={limiteCaracteres}
@@ -138,11 +160,7 @@ export function ItemMensagemChat({
                 <button
                   type="button"
                   onClick={confirmarEdicao}
-                  disabled={
-                    respondendo ||
-                    textoEdicao.trim().length < 2 ||
-                    textoEdicao.trim().length > limiteCaracteres
-                  }
+                  disabled={respondendo || !textoEdicaoValido}
                   className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   <Send className="h-3.5 w-3.5" />
@@ -159,10 +177,34 @@ export function ItemMensagemChat({
                 : "border border-zinc-800/90 bg-zinc-950/75 text-zinc-100"
             }`}
           >
+            {ehUsuario && mensagem.imagens && mensagem.imagens.length > 0 && (
+              <div className="flex flex-wrap gap-2">
+                {mensagem.imagens.map((anexo) => (
+                  <a
+                    key={anexo.id}
+                    href={anexo.urlPreview}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    title={`Abrir ${anexo.nome}`}
+                    className="block cursor-pointer overflow-hidden rounded-xl border border-white/20 bg-black/20 transition hover:opacity-90"
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={anexo.urlPreview}
+                      alt={anexo.nome}
+                      className="max-h-48 max-w-[220px] object-contain"
+                    />
+                  </a>
+                ))}
+              </div>
+            )}
+
             {ehUsuario ? (
-              <p className="text-sm leading-relaxed break-words whitespace-pre-wrap">
-                {mensagem.conteudo}
-              </p>
+              mensagem.conteudo ? (
+                <p className="text-sm leading-relaxed break-words whitespace-pre-wrap">
+                  {mensagem.conteudo}
+                </p>
+              ) : null
             ) : (
               <TextoAcademico conteudo={mensagem.conteudo} />
             )}
@@ -216,23 +258,25 @@ export function ItemMensagemChat({
 
         {!editando && (
           <div className="flex flex-wrap items-center gap-1 px-1">
-            <button
-              type="button"
-              onClick={() => void lidarComCopia()}
-              className="inline-flex cursor-pointer items-center gap-1 rounded-md px-2 py-1 text-[11px] text-zinc-400 transition hover:bg-zinc-800/80 hover:text-zinc-200"
-            >
-              {copiado ? (
-                <>
-                  <Check className="h-3 w-3 text-emerald-400" />
-                  <span className="text-emerald-400">Copiado!</span>
-                </>
-              ) : (
-                <>
-                  <Copy className="h-3 w-3" />
-                  <span>Copiar</span>
-                </>
-              )}
-            </button>
+            {mensagem.conteudo && (
+              <button
+                type="button"
+                onClick={() => void lidarComCopia()}
+                className="inline-flex cursor-pointer items-center gap-1 rounded-md px-2 py-1 text-[11px] text-zinc-400 transition hover:bg-zinc-800/80 hover:text-zinc-200"
+              >
+                {copiado ? (
+                  <>
+                    <Check className="h-3 w-3 text-emerald-400" />
+                    <span className="text-emerald-400">Copiado!</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="h-3 w-3" />
+                    <span>Copiar</span>
+                  </>
+                )}
+              </button>
+            )}
 
             {ehUsuario && (
               <button

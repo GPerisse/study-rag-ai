@@ -5,6 +5,7 @@ import {
   useRef,
   useState,
   type ChangeEvent,
+  type ClipboardEvent,
   type FormEvent,
   type KeyboardEvent,
 } from "react";
@@ -12,13 +13,17 @@ import {
   Bot,
   Eraser,
   FileUp,
+  ImagePlus,
   Loader2,
   Send,
   Square,
+  X,
 } from "lucide-react";
 import { ItemMensagemChat } from "@/components/item-mensagem-chat";
 import {
   TIPOS_MATERIAL_DISCIPLINA,
+  TIPOS_MIME_IMAGEM_CHAT,
+  type AnexoImagemChat,
   type CitacaoEstudo,
   type MensagemChatTutor,
   type TipoMaterialDisciplina,
@@ -36,7 +41,11 @@ type FiltroMaterial = "TODOS" | TipoMaterialDisciplina;
 
 const LIMITE_CARACTERES_MENSAGEM = 20_000;
 const TAMANHO_MAXIMO_IMPORTACAO_BYTES = 100 * 1024;
+const TAMANHO_MAXIMO_IMAGEM_BYTES = 5 * 1024 * 1024;
+const MAXIMO_IMAGENS_ANEXADAS = 3;
 const ALTURA_MAXIMA_CAMPO_PX = 220;
+
+const TIPOS_IMAGEM_PERMITIDOS_SET = new Set<string>(TIPOS_MIME_IMAGEM_CHAT);
 
 const ROTULOS_FILTRO: Record<FiltroMaterial, string> = {
   TODOS: "Todos",
@@ -67,10 +76,13 @@ function extrairMensagemErro(dados: unknown, padrao: string): string {
 function montarHistoricoApi(
   mensagensAnteriores: MensagemChatTutor[]
 ): TurnoHistoricoChat[] {
-  return mensagensAnteriores.slice(-12).map((msg) => ({
-    role: msg.autor === "usuario" ? "user" : "assistant",
-    content: msg.conteudo,
-  }));
+  return mensagensAnteriores
+    .slice(-12)
+    .filter((msg) => msg.conteudo.trim().length > 0)
+    .map((msg) => ({
+      role: msg.autor === "usuario" ? "user" : "assistant",
+      content: msg.conteudo,
+    }));
 }
 
 function ehErroDeCancelamento(erro: unknown, signal: AbortSignal): boolean {
@@ -94,6 +106,9 @@ export function ChatTutor({
 }: ChatTutorProps) {
   const [mensagens, setMensagens] = useState<MensagemChatTutor[]>([]);
   const [entrada, setEntrada] = useState("");
+  const [imagensPendentes, setImagensPendentes] = useState<AnexoImagemChat[]>(
+    []
+  );
   const [filtroMaterial, setFiltroMaterial] =
     useState<FiltroMaterial>("TODOS");
   const [respondendo, setRespondendo] = useState(false);
@@ -103,12 +118,58 @@ export function ChatTutor({
   const fimListaRef = useRef<HTMLDivElement | null>(null);
   const campoTextoRef = useRef<HTMLTextAreaElement | null>(null);
   const inputImportacaoRef = useRef<HTMLInputElement | null>(null);
+  const inputImagensRef = useRef<HTMLInputElement | null>(null);
   const controladorAbortRef = useRef<AbortController | null>(null);
+  const urlsCriadasRef = useRef<Set<string>>(new Set());
+
+  function registrarAnexoImagem(arquivo: File, indice: number): AnexoImagemChat {
+    const urlPreview = URL.createObjectURL(arquivo);
+    urlsCriadasRef.current.add(urlPreview);
+
+    const extensao = arquivo.type.split("/")[1] || "png";
+    const nome =
+      arquivo.name && arquivo.name !== "image.png"
+        ? arquivo.name
+        : `print-${Date.now()}-${indice + 1}.${extensao}`;
+
+    return {
+      id: `img-${Date.now()}-${indice}-${Math.random().toString(36).slice(2, 7)}`,
+      arquivo,
+      urlPreview,
+      nome,
+    };
+  }
+
+  function revogarListaAnexos(anexos?: AnexoImagemChat[]) {
+    if (!anexos?.length) {
+      return;
+    }
+
+    for (const anexo of anexos) {
+      if (urlsCriadasRef.current.has(anexo.urlPreview)) {
+        URL.revokeObjectURL(anexo.urlPreview);
+        urlsCriadasRef.current.delete(anexo.urlPreview);
+      }
+    }
+  }
+
+  function revogarAnexosDeMensagens(listaMensagens: MensagemChatTutor[]) {
+    for (const msg of listaMensagens) {
+      revogarListaAnexos(msg.imagens);
+    }
+  }
 
   useEffect(() => {
+    const conjuntoUrls = urlsCriadasRef.current;
+
     return () => {
       controladorAbortRef.current?.abort();
       controladorAbortRef.current = null;
+
+      for (const url of conjuntoUrls) {
+        URL.revokeObjectURL(url);
+      }
+      conjuntoUrls.clear();
     };
   }, []);
 
@@ -129,6 +190,90 @@ export function ChatTutor({
     )}px`;
   }, [entrada]);
 
+  function adicionarArquivosDeImagem(novosArquivos: File[]) {
+    if (novosArquivos.length === 0) {
+      return;
+    }
+
+    setErroEnvio(null);
+
+    if (
+      imagensPendentes.length + novosArquivos.length >
+      MAXIMO_IMAGENS_ANEXADAS
+    ) {
+      setErroEnvio(
+        `Você pode anexar no máximo ${MAXIMO_IMAGENS_ANEXADAS} imagens por mensagem.`
+      );
+      return;
+    }
+
+    for (const arquivo of novosArquivos) {
+      if (!TIPOS_IMAGEM_PERMITIDOS_SET.has(arquivo.type)) {
+        setErroEnvio(
+          `Formato inválido em "${arquivo.name || "imagem"}". Utilize PNG, JPEG ou WEBP.`
+        );
+        return;
+      }
+
+      if (arquivo.size > TAMANHO_MAXIMO_IMAGEM_BYTES) {
+        setErroEnvio(
+          `A imagem "${arquivo.name || "anexada"}" excede o limite de 5 MB.`
+        );
+        return;
+      }
+    }
+
+    const novosAnexos = novosArquivos.map((arq, idx) =>
+      registrarAnexoImagem(arq, idx)
+    );
+    setImagensPendentes((atual) => [...atual, ...novosAnexos]);
+  }
+
+  function removerImagemPendente(anexoId: string) {
+    setImagensPendentes((atual) => {
+      const alvo = atual.find((item) => item.id === anexoId);
+      if (alvo) {
+        revogarListaAnexos([alvo]);
+      }
+      return atual.filter((item) => item.id !== anexoId);
+    });
+  }
+
+  function lidarComSelecaoImagens(evento: ChangeEvent<HTMLInputElement>) {
+    const selecionados = Array.from(evento.target.files ?? []);
+    evento.target.value = "";
+    adicionarArquivosDeImagem(selecionados);
+  }
+
+  function lidarComColarNoCampo(evento: ClipboardEvent<HTMLTextAreaElement>) {
+    if (respondendo || quantidadeDocumentos === 0) {
+      return;
+    }
+
+    const itens = Array.from(evento.clipboardData?.items ?? []);
+    const arquivosImagem: File[] = [];
+
+    for (const item of itens) {
+      if (item.kind === "file" && item.type.startsWith("image/")) {
+        const arquivo = item.getAsFile();
+        if (arquivo) {
+          arquivosImagem.push(arquivo);
+        }
+      }
+    }
+
+    if (arquivosImagem.length === 0) {
+      return;
+    }
+
+    const textoAreaTransferencia = evento.clipboardData.getData("text/plain");
+    if (!textoAreaTransferencia) {
+      evento.preventDefault();
+    }
+
+    adicionarArquivosDeImagem(arquivosImagem);
+  }
+
   function pararResposta() {
     const controladorAtivo = controladorAbortRef.current;
     if (!controladorAtivo) {
@@ -141,7 +286,8 @@ export function ChatTutor({
 
   async function solicitarRespostaTutor(
     historicoValido: MensagemChatTutor[],
-    perguntaTexto: string
+    perguntaTexto: string,
+    imagensDoTurno?: AnexoImagemChat[]
   ) {
     controladorAbortRef.current?.abort();
     const controlador = new AbortController();
@@ -151,18 +297,43 @@ export function ChatTutor({
     setGeracaoInterrompida(false);
     setRespondendo(true);
 
+    const historicoSerializavel = montarHistoricoApi(historicoValido);
+    const tipoSelecionado =
+      filtroMaterial === "TODOS" ? undefined : filtroMaterial;
+
     try {
-      const resposta = await fetch(`/api/subjects/${disciplinaId}/ask`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          question: perguntaTexto,
-          materialType:
-            filtroMaterial === "TODOS" ? undefined : filtroMaterial,
-          history: montarHistoricoApi(historicoValido),
-        }),
-        signal: controlador.signal,
-      });
+      let resposta: Response;
+
+      if (imagensDoTurno && imagensDoTurno.length > 0) {
+        const formData = new FormData();
+        formData.append("question", perguntaTexto);
+        if (tipoSelecionado) {
+          formData.append("materialType", tipoSelecionado);
+        }
+        if (historicoSerializavel.length > 0) {
+          formData.append("history", JSON.stringify(historicoSerializavel));
+        }
+        for (const anexo of imagensDoTurno) {
+          formData.append("images", anexo.arquivo, anexo.nome);
+        }
+
+        resposta = await fetch(`/api/subjects/${disciplinaId}/ask`, {
+          method: "POST",
+          body: formData,
+          signal: controlador.signal,
+        });
+      } else {
+        resposta = await fetch(`/api/subjects/${disciplinaId}/ask`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            question: perguntaTexto,
+            materialType: tipoSelecionado,
+            history: historicoSerializavel,
+          }),
+          signal: controlador.signal,
+        });
+      }
 
       if (controlador.signal.aborted) {
         setGeracaoInterrompida(true);
@@ -228,9 +399,13 @@ export function ChatTutor({
     }
   }
 
+  const podeEnviarMensagem =
+    quantidadeDocumentos > 0 &&
+    (imagensPendentes.length > 0 || entrada.trim().length >= 2);
+
   async function enviarNovaPergunta() {
     const perguntaLimpa = entrada.trim();
-    if (perguntaLimpa.length < 2 || respondendo) {
+    if (!podeEnviarMensagem || respondendo) {
       return;
     }
 
@@ -243,25 +418,27 @@ export function ChatTutor({
       return;
     }
 
-    if (quantidadeDocumentos === 0) {
-      setErroEnvio(
-        "Envie pelo menos um PDF na aba Materiais antes de iniciar o chat."
-      );
-      return;
-    }
-
     const historicoAnterior = mensagens;
+    const anexosEnviados =
+      imagensPendentes.length > 0 ? [...imagensPendentes] : undefined;
+
     const mensagemUsuario: MensagemChatTutor = {
       id: `usr-${Date.now()}`,
       autor: "usuario",
       conteudo: perguntaLimpa,
+      imagens: anexosEnviados,
       criadaEm: new Date().toISOString(),
     };
 
     setMensagens([...historicoAnterior, mensagemUsuario]);
     setEntrada("");
+    setImagensPendentes([]);
 
-    await solicitarRespostaTutor(historicoAnterior, perguntaLimpa);
+    await solicitarRespostaTutor(
+      historicoAnterior,
+      perguntaLimpa,
+      anexosEnviados
+    );
   }
 
   function lidarComEditarEReenviar(mensagemId: string, novoConteudo: string) {
@@ -274,15 +451,24 @@ export function ChatTutor({
       return;
     }
 
+    const mensagensDescartadas = mensagens.slice(indiceAlvo + 1);
+    revogarAnexosDeMensagens(mensagensDescartadas);
+
     const historicoAnterior = mensagens.slice(0, indiceAlvo);
+    const imagensPreservadas = mensagens[indiceAlvo].imagens;
     const mensagemAtualizada: MensagemChatTutor = {
       ...mensagens[indiceAlvo],
       conteudo: novoConteudo,
+      imagens: imagensPreservadas,
       criadaEm: new Date().toISOString(),
     };
 
     setMensagens([...historicoAnterior, mensagemAtualizada]);
-    void solicitarRespostaTutor(historicoAnterior, novoConteudo);
+    void solicitarRespostaTutor(
+      historicoAnterior,
+      novoConteudo,
+      imagensPreservadas
+    );
   }
 
   function lidarComRefazerResposta(mensagemAssistenteId: string) {
@@ -309,11 +495,31 @@ export function ChatTutor({
       return;
     }
 
+    const mensagensDescartadas = mensagens.slice(indicePergunta + 1);
+    revogarAnexosDeMensagens(mensagensDescartadas);
+
     const perguntaEstudante = mensagens[indicePergunta];
     const historicoAnterior = mensagens.slice(0, indicePergunta);
 
     setMensagens([...historicoAnterior, perguntaEstudante]);
-    void solicitarRespostaTutor(historicoAnterior, perguntaEstudante.conteudo);
+    void solicitarRespostaTutor(
+      historicoAnterior,
+      perguntaEstudante.conteudo,
+      perguntaEstudante.imagens
+    );
+  }
+
+  function limparConversaCompleta() {
+    if (respondendo) {
+      return;
+    }
+
+    revogarAnexosDeMensagens(mensagens);
+    revogarListaAnexos(imagensPendentes);
+    setMensagens([]);
+    setImagensPendentes([]);
+    setErroEnvio(null);
+    setGeracaoInterrompida(false);
   }
 
   async function lidarComImportacaoTexto(
@@ -416,11 +622,7 @@ export function ChatTutor({
           <button
             type="button"
             disabled={respondendo}
-            onClick={() => {
-              setMensagens([]);
-              setErroEnvio(null);
-              setGeracaoInterrompida(false);
-            }}
+            onClick={limparConversaCompleta}
             className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs text-zinc-400 transition hover:bg-zinc-800 hover:text-zinc-200 disabled:cursor-not-allowed disabled:opacity-50"
           >
             <Eraser className="h-3.5 w-3.5" />
@@ -457,8 +659,9 @@ export function ChatTutor({
               Tutor de {nomeDisciplina} pronto
             </p>
             <p className="mt-1 max-w-md text-xs text-zinc-400">
-              Tire dúvidas conceituais, cole ou importe prompts completos em
-              .txt/.md e peça demonstrações passo a passo com fórmulas LaTeX.
+              Tire dúvidas, cole prints de questões com Ctrl+V ou importe
+              prompts em .txt/.md para receber explicações fundamentadas com
+              LaTeX.
             </p>
           </div>
         ) : (
@@ -520,6 +723,34 @@ export function ChatTutor({
           </div>
         )}
 
+        {imagensPendentes.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2.5 pb-1">
+            {imagensPendentes.map((anexo) => (
+              <div
+                key={anexo.id}
+                className="group relative overflow-hidden rounded-xl border border-zinc-700/80 bg-zinc-900"
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={anexo.urlPreview}
+                  alt={anexo.nome}
+                  className="h-16 w-16 object-cover"
+                />
+                <button
+                  type="button"
+                  disabled={respondendo}
+                  onClick={() => removerImagemPendente(anexo.id)}
+                  aria-label={`Remover imagem ${anexo.nome}`}
+                  title="Remover imagem"
+                  className="absolute top-1 right-1 flex h-5 w-5 cursor-pointer items-center justify-center rounded-full bg-black/75 text-zinc-200 transition hover:bg-red-600 hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+
         <div className="flex items-end gap-2.5">
           <textarea
             ref={campoTextoRef}
@@ -529,11 +760,12 @@ export function ChatTutor({
             placeholder={
               quantidadeDocumentos === 0
                 ? "Indexe ao menos um PDF para habilitar o chat..."
-                : "Escreva ou cole sua dúvida (Enter para enviar, Shift+Enter para nova linha)..."
+                : "Escreva sua dúvida ou cole um print com Ctrl+V (Enter envia, Shift+Enter quebra linha)..."
             }
             value={entrada}
             onChange={(evento) => setEntrada(evento.target.value)}
             onKeyDown={lidarComAtalhoTeclado}
+            onPaste={lidarComColarNoCampo}
             className="max-h-[220px] min-h-[46px] flex-1 resize-none overflow-y-auto rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 py-2.5 text-sm leading-relaxed text-zinc-100 placeholder-zinc-600 outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 disabled:cursor-not-allowed disabled:opacity-60"
           />
 
@@ -551,9 +783,7 @@ export function ChatTutor({
           ) : (
             <button
               type="submit"
-              disabled={
-                quantidadeDocumentos === 0 || entrada.trim().length < 2
-              }
+              disabled={!podeEnviarMensagem}
               className="inline-flex h-[46px] shrink-0 cursor-pointer items-center gap-2 rounded-xl bg-indigo-600 px-4 text-xs font-medium text-white transition hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
             >
               <Send className="h-4 w-4" />
@@ -563,7 +793,32 @@ export function ChatTutor({
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2 px-0.5">
-          <div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <input
+              ref={inputImagensRef}
+              type="file"
+              accept="image/png,image/jpeg,image/webp"
+              multiple
+              onChange={lidarComSelecaoImagens}
+              className="hidden"
+            />
+            <button
+              type="button"
+              disabled={
+                respondendo ||
+                quantidadeDocumentos === 0 ||
+                imagensPendentes.length >= MAXIMO_IMAGENS_ANEXADAS
+              }
+              onClick={() => inputImagensRef.current?.click()}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs text-zinc-400 transition hover:bg-zinc-800/80 hover:text-zinc-200 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <ImagePlus className="h-3.5 w-3.5 text-indigo-400" />
+              <span>Anexar imagem</span>
+              <span className="text-[11px] text-zinc-500">
+                ({imagensPendentes.length}/{MAXIMO_IMAGENS_ANEXADAS})
+              </span>
+            </button>
+
             <input
               ref={inputImportacaoRef}
               type="file"

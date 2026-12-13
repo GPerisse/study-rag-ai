@@ -2,11 +2,13 @@ import type {
   Content,
   GroundingMetadata,
   Operation,
+  Part,
   UploadToFileSearchStoreResponse,
 } from "@google/genai";
 import { obterClienteGemini } from "./cliente";
 import type {
   CitacaoEstudo,
+  ImagemInlineGemini,
   MetadadosDocumentoEstudo,
   RespostaTutorEstudo,
   ResultadoUploadDocumento,
@@ -208,10 +210,21 @@ export async function consultarTutorEstudo(
   pergunta: string,
   filtro?: string,
   historico?: TurnoHistoricoChat[],
-  abortSignal?: AbortSignal
+  abortSignal?: AbortSignal,
+  imagens?: ImagemInlineGemini[]
 ): Promise<RespostaTutorEstudo> {
   const ai = obterClienteGemini();
   const filtroLimpo = filtro?.trim();
+
+  const partesTurnoAtual: Part[] = [
+    ...(imagens ?? []).map((imagem) => ({
+      inlineData: {
+        mimeType: imagem.mimeType,
+        data: imagem.data,
+      },
+    })),
+    { text: pergunta },
+  ];
 
   const conteudos: Content[] = [
     ...(historico ?? []).map((turno) => ({
@@ -220,7 +233,7 @@ export async function consultarTutorEstudo(
     })),
     {
       role: "user",
-      parts: [{ text: pergunta }],
+      parts: partesTurnoAtual,
     },
   ];
 

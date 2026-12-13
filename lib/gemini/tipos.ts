@@ -26,6 +26,26 @@ export const NIVEIS_DIFICULDADE_SIMULADO = [
 export type NivelDificuldadeSimulado =
   (typeof NIVEIS_DIFICULDADE_SIMULADO)[number];
 
+export const TIPOS_MIME_IMAGEM_CHAT = [
+  "image/png",
+  "image/jpeg",
+  "image/webp",
+] as const;
+
+export type TipoMimeImagemChat = (typeof TIPOS_MIME_IMAGEM_CHAT)[number];
+
+export interface ImagemInlineGemini {
+  mimeType: TipoMimeImagemChat;
+  data: string;
+}
+
+export interface AnexoImagemChat {
+  id: string;
+  arquivo: File;
+  urlPreview: string;
+  nome: string;
+}
+
 export interface MetadadosDocumentoEstudo {
   tipo: string;
   disciplina: string;
@@ -58,6 +78,7 @@ export interface MensagemChatTutor {
   id: string;
   autor: "usuario" | "assistente";
   conteudo: string;
+  imagens?: AnexoImagemChat[];
   citacoes?: CitacaoEstudo[];
   criadaEm: string;
 }
