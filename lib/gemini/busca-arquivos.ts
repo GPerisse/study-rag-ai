@@ -207,7 +207,8 @@ export async function consultarTutorEstudo(
   storeName: string,
   pergunta: string,
   filtro?: string,
-  historico?: TurnoHistoricoChat[]
+  historico?: TurnoHistoricoChat[],
+  abortSignal?: AbortSignal
 ): Promise<RespostaTutorEstudo> {
   const ai = obterClienteGemini();
   const filtroLimpo = filtro?.trim();
@@ -227,6 +228,7 @@ export async function consultarTutorEstudo(
     model: MODELO_ESTUDO_PADRAO,
     contents: conteudos,
     config: {
+      abortSignal,
       systemInstruction:
         "Você é um tutor universitário didático e rigoroso. Responda em português do Brasil com base estrita nos materiais fornecidos pelo File Search. Formate suas explicações em Markdown claro e utilize sempre delimitadores LaTeX $...$ (inline) e $$...$$ (em bloco) para fórmulas, variáveis e equações matemáticas. Quando uma informação não constar nos materiais da disciplina, avise explicitamente sem inventar dados.",
       tools: [

@@ -93,7 +93,8 @@ export async function POST(
       disciplina.fileSearchStoreName,
       corpoValidado.data.question,
       filtro,
-      corpoValidado.data.history
+      corpoValidado.data.history,
+      request.signal
     );
 
     return NextResponse.json({
@@ -101,6 +102,15 @@ export async function POST(
       citations: resposta.citations,
     });
   } catch (erro: unknown) {
+    const requisicaoCancelada =
+      request.signal.aborted ||
+      (erro instanceof DOMException && erro.name === "AbortError") ||
+      (erro instanceof Error && erro.name === "AbortError");
+
+    if (requisicaoCancelada) {
+      return new NextResponse(null, { status: 499 });
+    }
+
     const detalhe = erro instanceof Error ? erro.message : "Erro inesperado";
     console.error("[POST /api/subjects/[id]/ask] Falha na consulta:", detalhe);
     return NextResponse.json(

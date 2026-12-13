@@ -14,6 +14,7 @@ import {
   FileUp,
   Loader2,
   Send,
+  Square,
 } from "lucide-react";
 import { ItemMensagemChat } from "@/components/item-mensagem-chat";
 import {
@@ -72,6 +73,19 @@ function montarHistoricoApi(
   }));
 }
 
+function ehErroDeCancelamento(erro: unknown, signal: AbortSignal): boolean {
+  if (signal.aborted) {
+    return true;
+  }
+  if (erro instanceof DOMException && erro.name === "AbortError") {
+    return true;
+  }
+  if (erro instanceof Error && erro.name === "AbortError") {
+    return true;
+  }
+  return false;
+}
+
 export function ChatTutor({
   disciplinaId,
   nomeDisciplina,
@@ -84,14 +98,23 @@ export function ChatTutor({
     useState<FiltroMaterial>("TODOS");
   const [respondendo, setRespondendo] = useState(false);
   const [erroEnvio, setErroEnvio] = useState<string | null>(null);
+  const [geracaoInterrompida, setGeracaoInterrompida] = useState(false);
 
   const fimListaRef = useRef<HTMLDivElement | null>(null);
   const campoTextoRef = useRef<HTMLTextAreaElement | null>(null);
   const inputImportacaoRef = useRef<HTMLInputElement | null>(null);
+  const controladorAbortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    return () => {
+      controladorAbortRef.current?.abort();
+      controladorAbortRef.current = null;
+    };
+  }, []);
 
   useEffect(() => {
     fimListaRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [mensagens.length, respondendo]);
+  }, [mensagens.length, respondendo, geracaoInterrompida]);
 
   useEffect(() => {
     const campo = campoTextoRef.current;
@@ -106,11 +129,26 @@ export function ChatTutor({
     )}px`;
   }, [entrada]);
 
+  function pararResposta() {
+    const controladorAtivo = controladorAbortRef.current;
+    if (!controladorAtivo) {
+      return;
+    }
+
+    controladorAbortRef.current = null;
+    controladorAtivo.abort();
+  }
+
   async function solicitarRespostaTutor(
     historicoValido: MensagemChatTutor[],
     perguntaTexto: string
   ) {
+    controladorAbortRef.current?.abort();
+    const controlador = new AbortController();
+    controladorAbortRef.current = controlador;
+
     setErroEnvio(null);
+    setGeracaoInterrompida(false);
     setRespondendo(true);
 
     try {
@@ -123,9 +161,20 @@ export function ChatTutor({
             filtroMaterial === "TODOS" ? undefined : filtroMaterial,
           history: montarHistoricoApi(historicoValido),
         }),
+        signal: controlador.signal,
       });
 
+      if (controlador.signal.aborted) {
+        setGeracaoInterrompida(true);
+        return;
+      }
+
       const dados: unknown = await resposta.json();
+
+      if (controlador.signal.aborted) {
+        setGeracaoInterrompida(true);
+        return;
+      }
 
       if (!resposta.ok) {
         setErroEnvio(
@@ -161,12 +210,20 @@ export function ChatTutor({
         setMensagens((anterior) => [...anterior, mensagemAssistente]);
       }
     } catch (erro: unknown) {
+      if (ehErroDeCancelamento(erro, controlador.signal)) {
+        setGeracaoInterrompida(true);
+        return;
+      }
+
       const detalhe =
         erro instanceof Error
           ? "Falha de conexão ao conversar com o tutor."
           : "Erro inesperado.";
       setErroEnvio(detalhe);
     } finally {
+      if (controladorAbortRef.current === controlador) {
+        controladorAbortRef.current = null;
+      }
       setRespondendo(false);
     }
   }
@@ -272,7 +329,9 @@ export function ChatTutor({
     setErroEnvio(null);
 
     if (!/\.(txt|md)$/i.test(arquivo.name)) {
-      setErroEnvio("Selecione apenas arquivos de texto com extensão .txt ou .md.");
+      setErroEnvio(
+        "Selecione apenas arquivos de texto com extensão .txt ou .md."
+      );
       return;
     }
 
@@ -360,6 +419,7 @@ export function ChatTutor({
             onClick={() => {
               setMensagens([]);
               setErroEnvio(null);
+              setGeracaoInterrompida(false);
             }}
             className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs text-zinc-400 transition hover:bg-zinc-800 hover:text-zinc-200 disabled:cursor-not-allowed disabled:opacity-50"
           >
@@ -433,6 +493,17 @@ export function ChatTutor({
           </div>
         )}
 
+        {!respondendo && geracaoInterrompida && (
+          <div className="flex items-start gap-3">
+            <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-zinc-800/80 text-zinc-400 ring-1 ring-zinc-700/60">
+              <Bot className="h-4 w-4" />
+            </div>
+            <div className="inline-flex items-center gap-2 rounded-2xl border border-zinc-800 bg-zinc-900/70 px-4 py-2.5 text-xs text-zinc-400 italic">
+              <span>Geração interrompida pelo usuário.</span>
+            </div>
+          </div>
+        )}
+
         <div ref={fimListaRef} />
       </div>
 
@@ -466,22 +537,29 @@ export function ChatTutor({
             className="max-h-[220px] min-h-[46px] flex-1 resize-none overflow-y-auto rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 py-2.5 text-sm leading-relaxed text-zinc-100 placeholder-zinc-600 outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 disabled:cursor-not-allowed disabled:opacity-60"
           />
 
-          <button
-            type="submit"
-            disabled={
-              respondendo ||
-              quantidadeDocumentos === 0 ||
-              entrada.trim().length < 2
-            }
-            className="inline-flex h-[46px] shrink-0 cursor-pointer items-center gap-2 rounded-xl bg-indigo-600 px-4 text-xs font-medium text-white transition hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            {respondendo ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
+          {respondendo ? (
+            <button
+              type="button"
+              onClick={pararResposta}
+              aria-label="Parar resposta"
+              title="Parar resposta"
+              className="inline-flex h-[46px] shrink-0 cursor-pointer items-center gap-2 rounded-xl border border-red-500/35 bg-red-950/40 px-4 text-xs font-medium text-red-200 transition hover:border-red-500/60 hover:bg-red-950/70"
+            >
+              <Square className="h-3.5 w-3.5 fill-current" />
+              <span className="hidden sm:inline">Parar</span>
+            </button>
+          ) : (
+            <button
+              type="submit"
+              disabled={
+                quantidadeDocumentos === 0 || entrada.trim().length < 2
+              }
+              className="inline-flex h-[46px] shrink-0 cursor-pointer items-center gap-2 rounded-xl bg-indigo-600 px-4 text-xs font-medium text-white transition hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
+            >
               <Send className="h-4 w-4" />
-            )}
-            <span className="hidden sm:inline">Enviar</span>
-          </button>
+              <span className="hidden sm:inline">Enviar</span>
+            </button>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2 px-0.5">
