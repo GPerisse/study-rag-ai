@@ -5,7 +5,8 @@ import {
 } from "@/lib/gemini/tipos";
 
 export const TAMANHO_MAXIMO_IMAGEM_BYTES = 5 * 1024 * 1024;
-export const MAXIMO_IMAGENS_POR_MENSAGEM = 3;
+export const TAMANHO_MAXIMO_TOTAL_IMAGENS_BYTES = 25 * 1024 * 1024;
+export const MAXIMO_IMAGENS_POR_MENSAGEM = 10;
 
 const tiposPermitidosSet = new Set<string>(TIPOS_MIME_IMAGEM_CHAT);
 
@@ -19,6 +20,10 @@ export class ErroValidacaoImagem extends Error {
 export interface ImagemValidadaBase64 {
   mimeType: TipoMimeImagemChat;
   base64: string;
+}
+
+export function somarTamanhoArquivos(arquivos: readonly File[]): number {
+  return arquivos.reduce((soma, arquivo) => soma + arquivo.size, 0);
 }
 
 export const esquemaArquivoImagemChat = z
@@ -39,6 +44,14 @@ export const esquemaListaImagensChat = z
   .max(
     MAXIMO_IMAGENS_POR_MENSAGEM,
     `Envie no máximo ${MAXIMO_IMAGENS_POR_MENSAGEM} imagens por mensagem.`
+  )
+  .refine(
+    (arquivos) =>
+      somarTamanhoArquivos(arquivos) <= TAMANHO_MAXIMO_TOTAL_IMAGENS_BYTES,
+    {
+      message:
+        "O tamanho total acumulado das imagens na mensagem não pode ultrapassar 25 MB.",
+    }
   );
 
 function detectarMimePorMagicBytes(

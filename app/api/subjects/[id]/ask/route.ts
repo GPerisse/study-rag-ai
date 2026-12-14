@@ -9,6 +9,7 @@ import { buscarDisciplinaPorId } from "@/lib/servicos/disciplina-servico";
 import {
   ErroValidacaoImagem,
   esquemaListaImagensChat,
+  TAMANHO_MAXIMO_TOTAL_IMAGENS_BYTES,
   validarEConverterImagemChat,
 } from "@/lib/validadores/imagem";
 
@@ -20,6 +21,7 @@ const esquemaIdDisciplina = z
 
 const LIMITE_MAXIMO_PERGUNTA = 20_000;
 const LIMITE_MAXIMO_HISTORICO = 30_000;
+const MARGEM_MULTIPART_BYTES = 2 * 1024 * 1024;
 const PERGUNTA_PADRAO_COM_IMAGEM =
   "Analise a imagem enviada e explique seu conteúdo com base nos materiais da disciplina.";
 
@@ -42,12 +44,11 @@ const esquemaConsultaTutor = z
     images: esquemaListaImagensChat.default([]),
   })
   .superRefine((dados, ctx) => {
-    if (dados.images.length === 0 && dados.question.length < 2) {
+    if (dados.images.length === 0 && dados.question.length < 1) {
       ctx.addIssue({
         code: "custom",
         path: ["question"],
-        message:
-          "A pergunta deve ter pelo menos 2 caracteres (ou anexe uma imagem).",
+        message: "Informe uma pergunta ou anexe pelo menos uma imagem.",
       });
     }
   });
@@ -116,6 +117,24 @@ export async function POST(
       { error: "Identificador da disciplina inválido." },
       { status: 400 }
     );
+  }
+
+  const contentLengthCabecalho = request.headers.get("content-length");
+  if (contentLengthCabecalho) {
+    const tamanhoDeclarado = Number.parseInt(contentLengthCabecalho, 10);
+    if (
+      Number.isFinite(tamanhoDeclarado) &&
+      tamanhoDeclarado >
+        TAMANHO_MAXIMO_TOTAL_IMAGENS_BYTES + MARGEM_MULTIPART_BYTES
+    ) {
+      return NextResponse.json(
+        {
+          error:
+            "O tamanho total acumulado das imagens na mensagem não pode ultrapassar 25 MB.",
+        },
+        { status: 413 }
+      );
+    }
   }
 
   let entradaBruta: unknown;

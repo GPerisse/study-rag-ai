@@ -42,7 +42,8 @@ type FiltroMaterial = "TODOS" | TipoMaterialDisciplina;
 const LIMITE_CARACTERES_MENSAGEM = 20_000;
 const TAMANHO_MAXIMO_IMPORTACAO_BYTES = 100 * 1024;
 const TAMANHO_MAXIMO_IMAGEM_BYTES = 5 * 1024 * 1024;
-const MAXIMO_IMAGENS_ANEXADAS = 3;
+const TAMANHO_MAXIMO_TOTAL_IMAGENS_BYTES = 25 * 1024 * 1024;
+const MAXIMO_IMAGENS_ANEXADAS = 10;
 const ALTURA_MAXIMA_CAMPO_PX = 220;
 
 const TIPOS_IMAGEM_PERMITIDOS_SET = new Set<string>(TIPOS_MIME_IMAGEM_CHAT);
@@ -96,6 +97,10 @@ function ehErroDeCancelamento(erro: unknown, signal: AbortSignal): boolean {
     return true;
   }
   return false;
+}
+
+function somarBytesAnexos(anexos: readonly AnexoImagemChat[]): number {
+  return anexos.reduce((soma, item) => soma + item.arquivo.size, 0);
 }
 
 export function ChatTutor({
@@ -221,6 +226,15 @@ export function ChatTutor({
         );
         return;
       }
+    }
+
+    const bytesPendentes = somarBytesAnexos(imagensPendentes);
+    const bytesNovos = novosArquivos.reduce((soma, arq) => soma + arq.size, 0);
+    if (bytesPendentes + bytesNovos > TAMANHO_MAXIMO_TOTAL_IMAGENS_BYTES) {
+      setErroEnvio(
+        "O tamanho total acumulado das imagens na mensagem não pode ultrapassar 25 MB."
+      );
+      return;
     }
 
     const novosAnexos = novosArquivos.map((arq, idx) =>
@@ -401,7 +415,7 @@ export function ChatTutor({
 
   const podeEnviarMensagem =
     quantidadeDocumentos > 0 &&
-    (imagensPendentes.length > 0 || entrada.trim().length >= 2);
+    (imagensPendentes.length > 0 || entrada.trim().length > 0);
 
   async function enviarNovaPergunta() {
     const perguntaLimpa = entrada.trim();
@@ -441,7 +455,11 @@ export function ChatTutor({
     );
   }
 
-  function lidarComEditarEReenviar(mensagemId: string, novoConteudo: string) {
+  function lidarComEditarEReenviar(
+    mensagemId: string,
+    novoConteudo: string,
+    novasImagens: AnexoImagemChat[]
+  ) {
     if (respondendo) {
       return;
     }
@@ -451,15 +469,26 @@ export function ChatTutor({
       return;
     }
 
+    for (const anexo of novasImagens) {
+      urlsCriadasRef.current.add(anexo.urlPreview);
+    }
+
+    const urlsMantidas = new Set(novasImagens.map((item) => item.urlPreview));
+    const imagensOriginaisRemovidas = (
+      mensagens[indiceAlvo].imagens ?? []
+    ).filter((original) => !urlsMantidas.has(original.urlPreview));
+    revogarListaAnexos(imagensOriginaisRemovidas);
+
     const mensagensDescartadas = mensagens.slice(indiceAlvo + 1);
     revogarAnexosDeMensagens(mensagensDescartadas);
 
     const historicoAnterior = mensagens.slice(0, indiceAlvo);
-    const imagensPreservadas = mensagens[indiceAlvo].imagens;
+    const anexosAtualizados =
+      novasImagens.length > 0 ? novasImagens : undefined;
     const mensagemAtualizada: MensagemChatTutor = {
       ...mensagens[indiceAlvo],
       conteudo: novoConteudo,
-      imagens: imagensPreservadas,
+      imagens: anexosAtualizados,
       criadaEm: new Date().toISOString(),
     };
 
@@ -467,7 +496,7 @@ export function ChatTutor({
     void solicitarRespostaTutor(
       historicoAnterior,
       novoConteudo,
-      imagensPreservadas
+      anexosAtualizados
     );
   }
 
@@ -659,7 +688,7 @@ export function ChatTutor({
               Tutor de {nomeDisciplina} pronto
             </p>
             <p className="mt-1 max-w-md text-xs text-zinc-400">
-              Tire dúvidas, cole prints de questões com Ctrl+V ou importe
+              Tire dúvidas, cole até 10 prints de questões com Ctrl+V ou importe
               prompts em .txt/.md para receber explicações fundamentadas com
               LaTeX.
             </p>
@@ -677,6 +706,11 @@ export function ChatTutor({
                 respondendo={respondendo}
                 podeRefazer={temPerguntaAnterior}
                 limiteCaracteres={LIMITE_CARACTERES_MENSAGEM}
+                maximoImagens={MAXIMO_IMAGENS_ANEXADAS}
+                tamanhoMaximoImagemBytes={TAMANHO_MAXIMO_IMAGEM_BYTES}
+                tamanhoMaximoTotalImagensBytes={
+                  TAMANHO_MAXIMO_TOTAL_IMAGENS_BYTES
+                }
                 aoEditarEReenviar={lidarComEditarEReenviar}
                 aoRefazerResposta={lidarComRefazerResposta}
               />
@@ -724,30 +758,36 @@ export function ChatTutor({
         )}
 
         {imagensPendentes.length > 0 && (
-          <div className="flex flex-wrap items-center gap-2.5 pb-1">
-            {imagensPendentes.map((anexo) => (
-              <div
-                key={anexo.id}
-                className="group relative overflow-hidden rounded-xl border border-zinc-700/80 bg-zinc-900"
-              >
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={anexo.urlPreview}
-                  alt={anexo.nome}
-                  className="h-16 w-16 object-cover"
-                />
-                <button
-                  type="button"
-                  disabled={respondendo}
-                  onClick={() => removerImagemPendente(anexo.id)}
-                  aria-label={`Remover imagem ${anexo.nome}`}
-                  title="Remover imagem"
-                  className="absolute top-1 right-1 flex h-5 w-5 cursor-pointer items-center justify-center rounded-full bg-black/75 text-zinc-200 transition hover:bg-red-600 hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
+          <div className="space-y-1.5 pb-1">
+            <div className="text-[11px] text-zinc-400">
+              {imagensPendentes.length}/{MAXIMO_IMAGENS_ANEXADAS} imagens
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2.5">
+              {imagensPendentes.map((anexo) => (
+                <div
+                  key={anexo.id}
+                  className="group relative overflow-hidden rounded-xl border border-zinc-700/80 bg-zinc-900"
                 >
-                  <X className="h-3 w-3" />
-                </button>
-              </div>
-            ))}
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={anexo.urlPreview}
+                    alt={anexo.nome}
+                    className="h-16 w-16 object-cover"
+                  />
+                  <button
+                    type="button"
+                    disabled={respondendo}
+                    onClick={() => removerImagemPendente(anexo.id)}
+                    aria-label={`Remover imagem ${anexo.nome}`}
+                    title="Remover imagem"
+                    className="absolute top-1 right-1 flex h-5 w-5 cursor-pointer items-center justify-center rounded-full bg-black/75 text-zinc-200 transition hover:bg-red-600 hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                </div>
+              ))}
+            </div>
           </div>
         )}
 
@@ -760,7 +800,7 @@ export function ChatTutor({
             placeholder={
               quantidadeDocumentos === 0
                 ? "Indexe ao menos um PDF para habilitar o chat..."
-                : "Escreva sua dúvida ou cole um print com Ctrl+V (Enter envia, Shift+Enter quebra linha)..."
+                : "Escreva sua dúvida ou cole prints com Ctrl+V (Enter envia, Shift+Enter quebra linha)..."
             }
             value={entrada}
             onChange={(evento) => setEntrada(evento.target.value)}
