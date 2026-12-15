@@ -229,7 +229,7 @@ export function PainelMateriais({
               multiple
               disabled={enviando}
               onChange={lidarComSelecaoArquivos}
-              className="block w-full cursor-pointer rounded-xl border border-zinc-800 bg-zinc-900 text-xs text-zinc-300 file:mr-3 file:cursor-pointer file:border-0 file:bg-zinc-800 file:px-3.5 file:py-2 file:text-xs file:font-medium file:text-zinc-100 hover:file:bg-zinc-700 disabled:cursor-not-allowed disabled:opacity-60"
+              className="block w-full cursor-pointer rounded-xl border border-zinc-800 bg-zinc-900 text-xs text-zinc-300 transition file:mr-3 file:cursor-pointer file:border-0 file:bg-zinc-800 file:px-3.5 file:py-2 file:text-xs file:font-medium file:text-zinc-100 hover:file:bg-zinc-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-60"
             />
           </div>
 
@@ -247,7 +247,7 @@ export function PainelMateriais({
               onChange={(evento) =>
                 setTipoMaterial(evento.target.value as TipoMaterialDisciplina)
               }
-              className="w-full cursor-pointer rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-xs text-zinc-100 outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 disabled:cursor-not-allowed disabled:opacity-60"
+              className="w-full cursor-pointer rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-xs text-zinc-100 transition focus-visible:border-indigo-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-60"
             >
               {TIPOS_MATERIAL_DISCIPLINA.map((opcao) => (
                 <option key={opcao} value={opcao}>
@@ -315,7 +315,7 @@ export function PainelMateriais({
           <button
             type="submit"
             disabled={enviando || arquivosSelecionados.length === 0}
-            className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-medium text-white transition hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
+            className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-medium text-white transition hover:bg-indigo-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
           >
             <Upload className="h-3.5 w-3.5" />
             <span>
@@ -347,11 +347,11 @@ export function PainelMateriais({
             </p>
           </div>
         ) : (
-          <ul className="divide-y divide-zinc-800/70 rounded-xl border border-zinc-800/80 bg-zinc-950/40">
+          <ul className="grid gap-2.5 lg:grid-cols-2">
             {documentos.map((doc) => (
               <li
                 key={doc.id}
-                className="flex flex-wrap items-center justify-between gap-3 px-4 py-3"
+                className="flex items-center justify-between gap-3 rounded-xl border border-zinc-800/80 bg-zinc-950/50 px-4 py-3"
               >
                 <div className="flex min-w-0 items-center gap-3">
                   <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-zinc-900 text-zinc-400 ring-1 ring-zinc-800">

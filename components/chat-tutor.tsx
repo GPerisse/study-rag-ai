@@ -621,8 +621,8 @@ export function ChatTutor({
   }
 
   return (
-    <section className="flex flex-col rounded-2xl border border-zinc-800/90 bg-zinc-900/60">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-800/80 px-5 py-4">
+    <section className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-zinc-800/90 bg-zinc-900/60">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-zinc-800/80 px-4 py-3 sm:px-5">
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="mr-1 text-xs font-medium text-zinc-400">
             Fonte:
@@ -634,8 +634,9 @@ export function ChatTutor({
                 key={opcao}
                 type="button"
                 disabled={respondendo}
+                aria-pressed={ativo}
                 onClick={() => setFiltroMaterial(opcao)}
-                className={`cursor-pointer rounded-lg px-2.5 py-1 text-xs font-medium transition disabled:cursor-not-allowed disabled:opacity-50 ${
+                className={`cursor-pointer rounded-lg px-2.5 py-1 text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-50 ${
                   ativo
                     ? "bg-indigo-600 text-white shadow-xs"
                     : "bg-zinc-950/70 text-zinc-400 ring-1 ring-zinc-800 hover:bg-zinc-800/70 hover:text-zinc-200"
@@ -652,7 +653,7 @@ export function ChatTutor({
             type="button"
             disabled={respondendo}
             onClick={limparConversaCompleta}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs text-zinc-400 transition hover:bg-zinc-800 hover:text-zinc-200 disabled:cursor-not-allowed disabled:opacity-50"
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs text-zinc-400 transition hover:bg-zinc-800 hover:text-zinc-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
           >
             <Eraser className="h-3.5 w-3.5" />
             <span>Limpar conversa</span>
@@ -660,7 +661,7 @@ export function ChatTutor({
         )}
       </div>
 
-      <div className="max-h-[58vh] min-h-[340px] flex-1 space-y-5 overflow-y-auto px-5 py-5">
+      <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-3.5 py-4 sm:px-6 sm:py-5">
         {quantidadeDocumentos === 0 ? (
           <div className="flex h-full min-h-[260px] flex-col items-center justify-center text-center">
             <Bot className="mb-3 h-8 w-8 text-zinc-600" />
@@ -674,7 +675,7 @@ export function ChatTutor({
             <button
               type="button"
               onClick={aoAbrirAbaMateriais}
-              className="mt-4 cursor-pointer rounded-xl bg-indigo-600 px-4 py-2 text-xs font-medium text-white transition hover:bg-indigo-500"
+              className="mt-4 cursor-pointer rounded-xl bg-indigo-600 px-4 py-2 text-xs font-medium text-white transition hover:bg-indigo-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
             >
               Enviar Materiais Agora
             </button>
@@ -746,7 +747,7 @@ export function ChatTutor({
 
       <form
         onSubmit={lidarComSubmit}
-        className="space-y-2.5 border-t border-zinc-800/80 bg-zinc-950/40 p-4"
+        className="shrink-0 space-y-2.5 border-t border-zinc-800/80 bg-zinc-950/50 p-3.5 sm:p-4"
       >
         {erroEnvio && (
           <div
@@ -781,7 +782,7 @@ export function ChatTutor({
                     onClick={() => removerImagemPendente(anexo.id)}
                     aria-label={`Remover imagem ${anexo.nome}`}
                     title="Remover imagem"
-                    className="absolute top-1 right-1 flex h-5 w-5 cursor-pointer items-center justify-center rounded-full bg-black/75 text-zinc-200 transition hover:bg-red-600 hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
+                    className="absolute top-1 right-1 flex h-5 w-5 cursor-pointer items-center justify-center rounded-full bg-black/75 text-zinc-200 transition hover:bg-red-600 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     <X className="h-3 w-3" />
                   </button>
@@ -795,6 +796,7 @@ export function ChatTutor({
           <textarea
             ref={campoTextoRef}
             rows={2}
+            aria-label="Mensagem para o tutor da disciplina"
             maxLength={LIMITE_CARACTERES_MENSAGEM}
             disabled={respondendo || quantidadeDocumentos === 0}
             placeholder={
@@ -806,7 +808,7 @@ export function ChatTutor({
             onChange={(evento) => setEntrada(evento.target.value)}
             onKeyDown={lidarComAtalhoTeclado}
             onPaste={lidarComColarNoCampo}
-            className="max-h-[220px] min-h-[46px] flex-1 resize-none overflow-y-auto rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 py-2.5 text-sm leading-relaxed text-zinc-100 placeholder-zinc-600 outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 disabled:cursor-not-allowed disabled:opacity-60"
+            className="max-h-[220px] min-h-[46px] flex-1 resize-none overflow-y-auto rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 py-2.5 text-sm leading-relaxed text-zinc-100 placeholder-zinc-600 transition focus-visible:border-indigo-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-60"
           />
 
           {respondendo ? (
@@ -815,7 +817,7 @@ export function ChatTutor({
               onClick={pararResposta}
               aria-label="Parar resposta"
               title="Parar resposta"
-              className="inline-flex h-[46px] shrink-0 cursor-pointer items-center gap-2 rounded-xl border border-red-500/35 bg-red-950/40 px-4 text-xs font-medium text-red-200 transition hover:border-red-500/60 hover:bg-red-950/70"
+              className="inline-flex h-[46px] shrink-0 cursor-pointer items-center gap-2 rounded-xl border border-red-500/35 bg-red-950/40 px-4 text-xs font-medium text-red-200 transition hover:border-red-500/60 hover:bg-red-950/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
             >
               <Square className="h-3.5 w-3.5 fill-current" />
               <span className="hidden sm:inline">Parar</span>
@@ -824,7 +826,8 @@ export function ChatTutor({
             <button
               type="submit"
               disabled={!podeEnviarMensagem}
-              className="inline-flex h-[46px] shrink-0 cursor-pointer items-center gap-2 rounded-xl bg-indigo-600 px-4 text-xs font-medium text-white transition hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
+              aria-label="Enviar mensagem"
+              className="inline-flex h-[46px] shrink-0 cursor-pointer items-center gap-2 rounded-xl bg-indigo-600 px-4 text-xs font-medium text-white transition hover:bg-indigo-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
             >
               <Send className="h-4 w-4" />
               <span className="hidden sm:inline">Enviar</span>
@@ -849,8 +852,9 @@ export function ChatTutor({
                 quantidadeDocumentos === 0 ||
                 imagensPendentes.length >= MAXIMO_IMAGENS_ANEXADAS
               }
+              aria-label="Anexar imagem à mensagem"
               onClick={() => inputImagensRef.current?.click()}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs text-zinc-400 transition hover:bg-zinc-800/80 hover:text-zinc-200 disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs text-zinc-400 transition hover:bg-zinc-800/80 hover:text-zinc-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
             >
               <ImagePlus className="h-3.5 w-3.5 text-indigo-400" />
               <span>Anexar imagem</span>
@@ -869,8 +873,9 @@ export function ChatTutor({
             <button
               type="button"
               disabled={respondendo || quantidadeDocumentos === 0}
+              aria-label="Importar arquivo .txt ou .md para a mensagem"
               onClick={() => inputImportacaoRef.current?.click()}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs text-zinc-400 transition hover:bg-zinc-800/80 hover:text-zinc-200 disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs text-zinc-400 transition hover:bg-zinc-800/80 hover:text-zinc-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
             >
               <FileUp className="h-3.5 w-3.5 text-indigo-400" />
               <span>Importar .txt/.md</span>

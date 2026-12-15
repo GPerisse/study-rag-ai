@@ -91,6 +91,16 @@ const componentesMarkdown: Components = {
   strong: ({ children }) => (
     <strong className="font-semibold text-zinc-50">{children}</strong>
   ),
+  a: ({ href, children }) => (
+    <a
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="cursor-pointer rounded-xs text-indigo-400 underline decoration-indigo-400/50 underline-offset-2 transition hover:text-indigo-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+    >
+      {children}
+    </a>
+  ),
   hr: () => <hr className="my-4 border-zinc-800" />,
   table: ({ children }) => (
     <div className="my-3 overflow-x-auto rounded-xl border border-zinc-800">
@@ -138,8 +148,8 @@ export function TextoAcademico({
   return (
     <div
       className={`${
-        compacto ? "text-xs sm:text-sm" : "text-sm"
-      } max-w-none break-words [&_.katex-display]:my-3 [&_.katex-display]:overflow-x-auto [&_.katex-display]:overflow-y-hidden [&_.katex-display]:py-1`}
+        compacto ? "text-xs sm:text-sm" : "text-sm sm:text-[15px]"
+      } min-w-0 max-w-none break-words [&_.katex-display]:my-3 [&_.katex-display]:max-w-full [&_.katex-display]:overflow-x-auto [&_.katex-display]:overflow-y-hidden [&_.katex-display]:py-1.5`}
     >
       <ReactMarkdown
         remarkPlugins={[remarkGfm, remarkMath]}

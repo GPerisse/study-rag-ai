@@ -1,11 +1,12 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import {
   BookOpen,
   FileText,
   GraduationCap,
   Loader2,
+  PanelLeftClose,
   Plus,
   Trash2,
   X,
@@ -16,6 +17,10 @@ interface BarraLateralDisciplinasProps {
   disciplinas: DisciplinaDto[];
   disciplinaSelecionadaId: string | null;
   carregandoDisciplinas: boolean;
+  menuMobileAberto: boolean;
+  recolhidaDesktop: boolean;
+  aoFecharMenuMobile: () => void;
+  aoAlternarRecolhimentoDesktop: () => void;
   aoSelecionarDisciplina: (disciplinaId: string) => void;
   aoCriarDisciplina: (disciplina: DisciplinaDto) => void;
   aoExcluirDisciplina: (disciplinaId: string) => void;
@@ -38,6 +43,10 @@ export function BarraLateralDisciplinas({
   disciplinas,
   disciplinaSelecionadaId,
   carregandoDisciplinas,
+  menuMobileAberto,
+  recolhidaDesktop,
+  aoFecharMenuMobile,
+  aoAlternarRecolhimentoDesktop,
   aoSelecionarDisciplina,
   aoCriarDisciplina,
   aoExcluirDisciplina,
@@ -48,6 +57,29 @@ export function BarraLateralDisciplinas({
   const [criando, setCriando] = useState(false);
   const [excluindoId, setExcluindoId] = useState<string | null>(null);
   const [erroFormulario, setErroFormulario] = useState<string | null>(null);
+
+  useEffect(() => {
+    function lidarComEscape(evento: KeyboardEvent) {
+      if (evento.key !== "Escape") {
+        return;
+      }
+
+      if (modalAberto && !criando) {
+        setModalAberto(false);
+        setNome("");
+        setCodigo("");
+        setErroFormulario(null);
+        return;
+      }
+
+      if (menuMobileAberto) {
+        aoFecharMenuMobile();
+      }
+    }
+
+    window.addEventListener("keydown", lidarComEscape);
+    return () => window.removeEventListener("keydown", lidarComEscape);
+  }, [modalAberto, criando, menuMobileAberto, aoFecharMenuMobile]);
 
   function fecharModal() {
     if (criando) {
@@ -94,6 +126,7 @@ export function BarraLateralDisciplinas({
         setModalAberto(false);
         setNome("");
         setCodigo("");
+        aoFecharMenuMobile();
       }
     } catch (erro: unknown) {
       const mensagem =
@@ -133,26 +166,72 @@ export function BarraLateralDisciplinas({
     }
   }
 
+  function selecionarDisciplina(disciplinaId: string) {
+    aoSelecionarDisciplina(disciplinaId);
+    aoFecharMenuMobile();
+  }
+
   return (
     <>
-      <aside className="flex w-full shrink-0 flex-col border-b border-zinc-800/80 bg-zinc-900/60 md:sticky md:top-0 md:h-screen md:w-80 md:border-r md:border-b-0">
-        <div className="flex items-center gap-3 border-b border-zinc-800/80 px-5 py-5">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-500/15 text-indigo-400 ring-1 ring-indigo-500/30">
-            <GraduationCap className="h-5 w-5" />
+      {menuMobileAberto && (
+        <div
+          aria-hidden="true"
+          onClick={aoFecharMenuMobile}
+          className="fixed inset-0 z-30 bg-black/70 backdrop-blur-xs lg:hidden"
+        />
+      )}
+
+      <aside
+        aria-label="Menu de disciplinas"
+        className={`fixed inset-y-0 left-0 z-40 flex h-dvh w-72 max-w-[85vw] shrink-0 flex-col border-r border-zinc-800/80 bg-zinc-900 transition-transform duration-200 ease-out xl:w-80 ${
+          menuMobileAberto ? "translate-x-0" : "-translate-x-full"
+        } ${
+          recolhidaDesktop
+            ? "lg:hidden"
+            : "lg:static lg:z-auto lg:translate-x-0 lg:bg-zinc-900/60"
+        }`}
+      >
+        <div className="flex items-center justify-between gap-2 border-b border-zinc-800/80 px-4 py-4">
+          <div className="flex min-w-0 items-center gap-3">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-indigo-500/15 text-indigo-400 ring-1 ring-indigo-500/30">
+              <GraduationCap className="h-5 w-5" />
+            </div>
+            <div className="min-w-0">
+              <h1 className="truncate text-sm font-semibold tracking-tight text-zinc-100">
+                Study RAG AI
+              </h1>
+              <p className="truncate text-xs text-zinc-400">
+                Caderno Acadêmico
+              </p>
+            </div>
           </div>
-          <div>
-            <h1 className="text-sm font-semibold tracking-tight text-zinc-100">
-              Study RAG AI
-            </h1>
-            <p className="text-xs text-zinc-400">Caderno Acadêmico</p>
-          </div>
+
+          <button
+            type="button"
+            onClick={aoFecharMenuMobile}
+            aria-label="Fechar menu de disciplinas"
+            title="Fechar menu"
+            className="inline-flex cursor-pointer items-center justify-center rounded-lg p-1.5 text-zinc-400 transition hover:bg-zinc-800 hover:text-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 lg:hidden"
+          >
+            <X className="h-4 w-4" />
+          </button>
+
+          <button
+            type="button"
+            onClick={aoAlternarRecolhimentoDesktop}
+            aria-label="Recolher barra lateral"
+            title="Recolher barra lateral"
+            className="hidden cursor-pointer items-center justify-center rounded-lg p-1.5 text-zinc-400 transition hover:bg-zinc-800 hover:text-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 lg:inline-flex"
+          >
+            <PanelLeftClose className="h-4 w-4" />
+          </button>
         </div>
 
-        <div className="p-4">
+        <div className="p-3.5">
           <button
             type="button"
             onClick={() => setModalAberto(true)}
-            className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-medium text-white shadow-sm transition hover:bg-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/40"
+            className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-medium text-white shadow-sm transition hover:bg-indigo-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
           >
             <Plus className="h-4 w-4" />
             <span>Nova Disciplina</span>
@@ -186,8 +265,8 @@ export function BarraLateralDisciplinas({
                   <li key={disciplina.id} className="group relative">
                     <button
                       type="button"
-                      onClick={() => aoSelecionarDisciplina(disciplina.id)}
-                      className={`flex w-full cursor-pointer items-start justify-between gap-2 rounded-xl px-3 py-2.5 pr-9 text-left transition ${
+                      onClick={() => selecionarDisciplina(disciplina.id)}
+                      className={`flex w-full cursor-pointer items-start justify-between gap-2 rounded-xl px-3 py-2.5 pr-9 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
                         selecionada
                           ? "bg-zinc-800/90 text-zinc-100 ring-1 ring-zinc-700"
                           : "text-zinc-400 hover:bg-zinc-800/40 hover:text-zinc-200"
@@ -220,8 +299,9 @@ export function BarraLateralDisciplinas({
                       type="button"
                       onClick={() => lidarComExclusao(disciplina)}
                       disabled={excluindo}
-                      title="Excluir disciplina"
-                      className="absolute top-2.5 right-2 cursor-pointer rounded-lg p-1.5 text-zinc-500 opacity-0 transition hover:bg-red-500/10 hover:text-red-400 focus:opacity-100 group-hover:opacity-100 disabled:cursor-not-allowed disabled:opacity-50"
+                      aria-label={`Excluir disciplina ${disciplina.name}`}
+                      title={`Excluir disciplina ${disciplina.name}`}
+                      className="absolute top-2.5 right-2 cursor-pointer rounded-lg p-1.5 text-zinc-500 opacity-0 transition hover:bg-red-500/10 hover:text-red-400 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 group-hover:opacity-100 disabled:cursor-not-allowed disabled:opacity-50 max-lg:opacity-100"
                     >
                       {excluindo ? (
                         <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -238,17 +318,27 @@ export function BarraLateralDisciplinas({
       </aside>
 
       {modalAberto && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-xs">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="titulo-modal-disciplina"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-xs"
+        >
           <div className="w-full max-w-md rounded-2xl border border-zinc-800 bg-zinc-900 p-6 shadow-2xl">
             <div className="flex items-center justify-between">
-              <h2 className="text-base font-semibold text-zinc-100">
+              <h2
+                id="titulo-modal-disciplina"
+                className="text-base font-semibold text-zinc-100"
+              >
                 Nova Disciplina
               </h2>
               <button
                 type="button"
                 onClick={fecharModal}
                 disabled={criando}
-                className="cursor-pointer rounded-lg p-1 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 disabled:cursor-not-allowed"
+                aria-label="Fechar janela de nova disciplina"
+                title="Fechar"
+                className="cursor-pointer rounded-lg p-1 text-zinc-400 transition hover:bg-zinc-800 hover:text-zinc-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -277,7 +367,7 @@ export function BarraLateralDisciplinas({
                   value={nome}
                   onChange={(evento) => setNome(evento.target.value)}
                   disabled={criando}
-                  className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 py-2 text-sm text-zinc-100 placeholder-zinc-600 outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
+                  className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 py-2 text-sm text-zinc-100 placeholder-zinc-600 transition focus-visible:border-indigo-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
                 />
               </div>
 
@@ -296,7 +386,7 @@ export function BarraLateralDisciplinas({
                   value={codigo}
                   onChange={(evento) => setCodigo(evento.target.value)}
                   disabled={criando}
-                  className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 py-2 text-sm text-zinc-100 placeholder-zinc-600 outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
+                  className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 py-2 text-sm text-zinc-100 placeholder-zinc-600 transition focus-visible:border-indigo-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
                 />
               </div>
 
@@ -314,14 +404,14 @@ export function BarraLateralDisciplinas({
                   type="button"
                   onClick={fecharModal}
                   disabled={criando}
-                  className="cursor-pointer rounded-xl border border-zinc-800 px-4 py-2 text-xs font-medium text-zinc-300 transition hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="cursor-pointer rounded-xl border border-zinc-800 px-4 py-2 text-xs font-medium text-zinc-300 transition hover:bg-zinc-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   Cancelar
                 </button>
                 <button
                   type="submit"
                   disabled={criando}
-                  className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-medium text-white transition hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-60"
+                  className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-medium text-white transition hover:bg-indigo-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   {criando && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                   <span>

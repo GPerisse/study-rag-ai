@@ -265,23 +265,30 @@ export function ItemMensagemChat({
 
   return (
     <div
-      className={`flex items-start gap-3 ${
+      className={`flex items-start gap-2.5 sm:gap-3 ${
         ehUsuario ? "justify-end" : "justify-start"
       }`}
     >
       {!ehUsuario && (
-        <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-indigo-500/15 text-indigo-400 ring-1 ring-indigo-500/30">
+        <div
+          aria-hidden="true"
+          className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-indigo-500/15 text-indigo-400 ring-1 ring-indigo-500/30"
+        >
           <Bot className="h-4 w-4" />
         </div>
       )}
 
       <div
-        className={`flex max-w-[88%] flex-col gap-1.5 ${
-          ehUsuario ? "items-end" : "items-start"
-        } ${editando ? "w-full" : ""}`}
+        className={`flex min-w-0 flex-col gap-1.5 ${
+          editando
+            ? "w-full max-w-[95%]"
+            : ehUsuario
+              ? "max-w-[90%] items-end sm:max-w-[82%]"
+              : "flex-1 max-w-[96%] items-start sm:max-w-[94%]"
+        }`}
       >
         {editando ? (
-          <div className="w-full space-y-3 rounded-2xl border border-indigo-500/50 bg-zinc-950/90 p-3.5">
+          <div className="w-full space-y-3 rounded-2xl border border-indigo-500/50 bg-zinc-950/90 p-3.5 sm:p-4">
             {imagensEdicao.length > 0 && (
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between text-[11px] text-zinc-400">
@@ -308,7 +315,7 @@ export function ItemMensagemChat({
                         onClick={() => removerImagemDaEdicao(anexo.id)}
                         aria-label={`Remover imagem ${anexo.nome}`}
                         title="Remover imagem"
-                        className="absolute top-1 right-1 flex h-5 w-5 cursor-pointer items-center justify-center rounded-full bg-black/75 text-zinc-200 transition hover:bg-red-600 hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
+                        className="absolute top-1 right-1 flex h-5 w-5 cursor-pointer items-center justify-center rounded-full bg-black/75 text-zinc-200 transition hover:bg-red-600 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
                       >
                         <X className="h-3 w-3" />
                       </button>
@@ -320,13 +327,14 @@ export function ItemMensagemChat({
 
             <textarea
               rows={5}
+              aria-label="Editar texto da mensagem"
               maxLength={limiteCaracteres}
               value={textoEdicao}
               disabled={respondendo}
               placeholder="Edite sua pergunta ou cole prints com Ctrl+V..."
               onChange={(evento) => setTextoEdicao(evento.target.value)}
               onPaste={lidarComColarNaEdicao}
-              className="max-h-64 min-h-[96px] w-full resize-y rounded-xl border border-zinc-800 bg-zinc-900/90 px-3 py-2 text-sm leading-relaxed text-zinc-100 placeholder-zinc-600 outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
+              className="max-h-64 min-h-[96px] w-full resize-y rounded-xl border border-zinc-800 bg-zinc-900/90 px-3 py-2 text-sm leading-relaxed text-zinc-100 placeholder-zinc-600 transition focus-visible:border-indigo-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
             />
 
             {erroEdicao && (
@@ -354,7 +362,7 @@ export function ItemMensagemChat({
                     respondendo || imagensEdicao.length >= maximoImagens
                   }
                   onClick={() => inputAdicionarImagemRef.current?.click()}
-                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-900/80 px-2.5 py-1.5 text-xs text-zinc-300 transition hover:bg-zinc-800 hover:text-zinc-100 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-900/80 px-2.5 py-1.5 text-xs text-zinc-300 transition hover:bg-zinc-800 hover:text-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   <ImagePlus className="h-3.5 w-3.5 text-indigo-400" />
                   <span>Adicionar imagem</span>
@@ -371,7 +379,7 @@ export function ItemMensagemChat({
                   type="button"
                   onClick={cancelarEdicao}
                   disabled={respondendo}
-                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-zinc-800 px-3 py-1.5 text-xs font-medium text-zinc-300 transition hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-zinc-800 px-3 py-1.5 text-xs font-medium text-zinc-300 transition hover:bg-zinc-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   <X className="h-3.5 w-3.5" />
                   <span>Cancelar</span>
@@ -381,7 +389,7 @@ export function ItemMensagemChat({
                   type="button"
                   onClick={confirmarEdicao}
                   disabled={respondendo || !podeSalvarEdicao}
-                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-indigo-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   <Send className="h-3.5 w-3.5" />
                   <span>Salvar e Reenviar</span>
@@ -391,10 +399,10 @@ export function ItemMensagemChat({
           </div>
         ) : (
           <div
-            className={`w-full space-y-3 rounded-2xl px-4 py-3.5 ${
+            className={`min-w-0 space-y-3 rounded-2xl px-4 py-3.5 sm:px-5 sm:py-4 ${
               ehUsuario
                 ? "bg-indigo-600 text-white"
-                : "border border-zinc-800/90 bg-zinc-950/75 text-zinc-100"
+                : "w-full border border-zinc-800/90 bg-zinc-950/75 text-zinc-100"
             }`}
           >
             {ehUsuario && mensagem.imagens && mensagem.imagens.length > 0 && (
@@ -405,8 +413,9 @@ export function ItemMensagemChat({
                     href={anexo.urlPreview}
                     target="_blank"
                     rel="noopener noreferrer"
+                    aria-label={`Abrir imagem ${anexo.nome} em nova aba`}
                     title={`Abrir ${anexo.nome}`}
-                    className="block cursor-pointer overflow-hidden rounded-xl border border-white/20 bg-black/20 transition hover:opacity-90"
+                    className="block cursor-pointer overflow-hidden rounded-xl border border-white/20 bg-black/20 transition hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
                   >
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
@@ -421,7 +430,7 @@ export function ItemMensagemChat({
 
             {ehUsuario ? (
               mensagem.conteudo ? (
-                <p className="text-sm leading-relaxed break-words whitespace-pre-wrap">
+                <p className="text-sm leading-relaxed break-words whitespace-pre-wrap sm:text-[15px]">
                   {mensagem.conteudo}
                 </p>
               ) : null
@@ -440,14 +449,14 @@ export function ItemMensagemChat({
                     </span>
                   </div>
 
-                  <div className="grid gap-2 sm:grid-cols-2">
+                  <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
                     {mensagem.citacoes.map((citacao) => (
                       <article
                         key={citacao.title}
-                        className="rounded-xl border border-zinc-800/90 bg-zinc-900/70 p-2.5"
+                        className="min-w-0 rounded-xl border border-zinc-800/90 bg-zinc-900/70 p-2.5"
                       >
                         <div className="flex flex-wrap items-center justify-between gap-1.5">
-                          <span className="max-w-[180px] truncate text-xs font-semibold text-zinc-100">
+                          <span className="max-w-[220px] truncate text-xs font-semibold text-zinc-100">
                             {citacao.title}
                           </span>
                           {citacao.pages.length > 0 ? (
@@ -482,7 +491,7 @@ export function ItemMensagemChat({
               <button
                 type="button"
                 onClick={() => void lidarComCopia()}
-                className="inline-flex cursor-pointer items-center gap-1 rounded-md px-2 py-1 text-[11px] text-zinc-400 transition hover:bg-zinc-800/80 hover:text-zinc-200"
+                className="inline-flex cursor-pointer items-center gap-1 rounded-md px-2 py-1 text-[11px] text-zinc-400 transition hover:bg-zinc-800/80 hover:text-zinc-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
               >
                 {copiado ? (
                   <>
@@ -503,7 +512,7 @@ export function ItemMensagemChat({
                 type="button"
                 onClick={iniciarEdicao}
                 disabled={respondendo}
-                className="inline-flex cursor-pointer items-center gap-1 rounded-md px-2 py-1 text-[11px] text-zinc-400 transition hover:bg-zinc-800/80 hover:text-zinc-200 disabled:cursor-not-allowed disabled:opacity-40"
+                className="inline-flex cursor-pointer items-center gap-1 rounded-md px-2 py-1 text-[11px] text-zinc-400 transition hover:bg-zinc-800/80 hover:text-zinc-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-40"
               >
                 <Pencil className="h-3 w-3" />
                 <span>Editar</span>
@@ -515,7 +524,7 @@ export function ItemMensagemChat({
                 type="button"
                 onClick={() => aoRefazerResposta(mensagem.id)}
                 disabled={respondendo}
-                className="inline-flex cursor-pointer items-center gap-1 rounded-md px-2 py-1 text-[11px] text-zinc-400 transition hover:bg-zinc-800/80 hover:text-zinc-200 disabled:cursor-not-allowed disabled:opacity-40"
+                className="inline-flex cursor-pointer items-center gap-1 rounded-md px-2 py-1 text-[11px] text-zinc-400 transition hover:bg-zinc-800/80 hover:text-zinc-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-40"
               >
                 <RefreshCw className="h-3 w-3" />
                 <span>Refazer resposta</span>
@@ -526,7 +535,10 @@ export function ItemMensagemChat({
       </div>
 
       {ehUsuario && (
-        <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-zinc-800 text-zinc-300">
+        <div
+          aria-hidden="true"
+          className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-zinc-800 text-zinc-300"
+        >
           <User className="h-4 w-4" />
         </div>
       )}

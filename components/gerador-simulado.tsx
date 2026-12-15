@@ -187,7 +187,7 @@ export function GeradorSimulado({
             <button
               type="button"
               onClick={aoAbrirAbaMateriais}
-              className="mt-3 cursor-pointer rounded-xl bg-indigo-600 px-4 py-2 text-xs font-medium text-white transition hover:bg-indigo-500"
+              className="mt-3 cursor-pointer rounded-xl bg-indigo-600 px-4 py-2 text-xs font-medium text-white transition hover:bg-indigo-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
             >
               Adicionar Materiais
             </button>
@@ -207,8 +207,9 @@ export function GeradorSimulado({
                         key={opcao}
                         type="button"
                         disabled={gerando}
+                        aria-pressed={selecionada}
                         onClick={() => setQuantidade(opcao)}
-                        className={`cursor-pointer rounded-xl px-3 py-2 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 ${
+                        className={`cursor-pointer rounded-xl px-3 py-2 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-50 ${
                           selecionada
                             ? "bg-indigo-600 text-white"
                             : "border border-zinc-800 bg-zinc-950 text-zinc-400 hover:bg-zinc-800/70 hover:text-zinc-200"
@@ -236,7 +237,7 @@ export function GeradorSimulado({
                   placeholder="Ex.: Forma Padrão e Método Gráfico"
                   value={foco}
                   onChange={(evento) => setFoco(evento.target.value)}
-                  className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 py-2 text-xs text-zinc-100 placeholder-zinc-600 outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 disabled:opacity-60"
+                  className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 py-2 text-xs text-zinc-100 placeholder-zinc-600 transition focus-visible:border-indigo-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-60"
                 />
               </div>
             </div>
@@ -259,8 +260,9 @@ export function GeradorSimulado({
                       key={nivel}
                       type="button"
                       disabled={gerando}
+                      aria-pressed={ativo}
                       onClick={() => setDificuldade(nivel)}
-                      className={`cursor-pointer rounded-xl px-3 py-2 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 ${
+                      className={`cursor-pointer rounded-xl px-3 py-2 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-50 ${
                         ativo
                           ? "bg-indigo-600 text-white"
                           : "border border-zinc-800 bg-zinc-950 text-zinc-400 hover:bg-zinc-800/70 hover:text-zinc-200"
@@ -286,7 +288,7 @@ export function GeradorSimulado({
               <button
                 type="submit"
                 disabled={gerando}
-                className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-medium text-white transition hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-60"
+                className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-medium text-white transition hover:bg-indigo-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {gerando ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -329,7 +331,7 @@ export function GeradorSimulado({
               <button
                 type="button"
                 onClick={reiniciarRespostas}
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-zinc-700 bg-zinc-900 px-3.5 py-2 text-xs font-medium text-zinc-200 transition hover:bg-zinc-800"
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-zinc-700 bg-zinc-900 px-3.5 py-2 text-xs font-medium text-zinc-200 transition hover:bg-zinc-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
                 <span>Refazer este simulado</span>
@@ -408,13 +410,14 @@ export function GeradorSimulado({
                           key={`alt-${indiceQuestao}-${indiceAlternativa}`}
                           type="button"
                           disabled={finalizado}
+                          aria-pressed={selecionada}
                           onClick={() =>
                             selecionarAlternativa(
                               indiceQuestao,
                               indiceAlternativa
                             )
                           }
-                          className={`flex w-full cursor-pointer items-start gap-3 rounded-xl border p-3.5 text-left transition disabled:cursor-default ${estiloCartao}`}
+                          className={`flex w-full cursor-pointer items-start gap-3 rounded-xl border p-3.5 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-default ${estiloCartao}`}
                         >
                           <span
                             className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-lg text-xs font-semibold ${estiloLetra}`}
@@ -462,7 +465,7 @@ export function GeradorSimulado({
                 type="button"
                 disabled={!todasRespondidas}
                 onClick={() => setFinalizado(true)}
-                className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-emerald-600 px-5 py-2.5 text-xs font-semibold text-white transition hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-50"
+                className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-emerald-600 px-5 py-2.5 text-xs font-semibold text-white transition hover:bg-emerald-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <CheckCircle2 className="h-4 w-4" />
                 <span>Finalizar e Ver Gabarito</span>
