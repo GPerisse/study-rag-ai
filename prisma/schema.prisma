@@ -14,14 +14,20 @@ enum MaterialType {
   RESUMO
 }
 
+enum ChatMessageRole {
+  USER
+  ASSISTANT
+}
+
 model Subject {
-  id                  String     @id @default(cuid())
+  id                  String        @id @default(cuid())
   name                String
   code                String?
-  fileSearchStoreName String     @unique
-  createdAt           DateTime   @default(now())
-  updatedAt           DateTime   @updatedAt
+  fileSearchStoreName String        @unique
+  createdAt           DateTime      @default(now())
+  updatedAt           DateTime      @updatedAt
   documents           Document[]
+  messages            ChatMessage[]
 
   @@index([createdAt])
 }
@@ -37,4 +43,18 @@ model Document {
   createdAt          DateTime     @default(now())
 
   @@index([subjectId])
+}
+
+model ChatMessage {
+  id             String          @id @default(cuid())
+  subjectId      String
+  subject        Subject         @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  role           ChatMessageRole
+  content        String
+  citations      Json?
+  materialFilter MaterialType?
+  imageMeta      Json?
+  createdAt      DateTime        @default(now())
+
+  @@index([subjectId, createdAt])
 }

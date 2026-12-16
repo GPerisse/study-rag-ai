@@ -25,6 +25,7 @@ import {
   TIPOS_MIME_IMAGEM_CHAT,
   type AnexoImagemChat,
   type CitacaoEstudo,
+  type MensagemChatPersistidaDto,
   type MensagemChatTutor,
   type TipoMaterialDisciplina,
   type TurnoHistoricoChat,
@@ -35,6 +36,13 @@ interface ChatTutorProps {
   nomeDisciplina: string;
   quantidadeDocumentos: number;
   aoAbrirAbaMateriais: () => void;
+}
+
+interface RespostaApiConsulta {
+  answer: string;
+  citations: CitacaoEstudo[];
+  userMessage?: MensagemChatPersistidaDto;
+  assistantMessage?: MensagemChatPersistidaDto;
 }
 
 type FiltroMaterial = "TODOS" | TipoMaterialDisciplina;
@@ -86,6 +94,20 @@ function montarHistoricoApi(
     }));
 }
 
+function converterPersistidaParaMensagem(
+  persistida: MensagemChatPersistidaDto
+): MensagemChatTutor {
+  return {
+    id: persistida.id,
+    autor: persistida.role === "USER" ? "usuario" : "assistente",
+    conteudo: persistida.content,
+    citacoes:
+      persistida.citations.length > 0 ? persistida.citations : undefined,
+    metadadosImagens: persistida.imageMeta,
+    criadaEm: persistida.createdAt,
+  };
+}
+
 function ehErroDeCancelamento(erro: unknown, signal: AbortSignal): boolean {
   if (signal.aborted) {
     return true;
@@ -110,6 +132,8 @@ export function ChatTutor({
   aoAbrirAbaMateriais,
 }: ChatTutorProps) {
   const [mensagens, setMensagens] = useState<MensagemChatTutor[]>([]);
+  const [carregandoHistorico, setCarregandoHistorico] = useState(true);
+  const [limpandoConversa, setLimpandoConversa] = useState(false);
   const [entrada, setEntrada] = useState("");
   const [imagensPendentes, setImagensPendentes] = useState<AnexoImagemChat[]>(
     []
@@ -179,8 +203,58 @@ export function ChatTutor({
   }, []);
 
   useEffect(() => {
+    let cancelado = false;
+
+    async function carregarHistoricoPersistido() {
+      try {
+        const resposta = await fetch(`/api/subjects/${disciplinaId}/messages`);
+        const dados: unknown = await resposta.json();
+
+        if (cancelado) {
+          return;
+        }
+
+        if (
+          resposta.ok &&
+          typeof dados === "object" &&
+          dados !== null &&
+          "messages" in dados &&
+          Array.isArray((dados as Record<string, unknown>).messages)
+        ) {
+          const historicoSalvo = (
+            dados as { messages: MensagemChatPersistidaDto[] }
+          ).messages.map(converterPersistidaParaMensagem);
+
+          setMensagens(historicoSalvo);
+        }
+      } catch (erro: unknown) {
+        if (!cancelado) {
+          const detalhe =
+            erro instanceof Error
+              ? erro.message
+              : "Erro ao carregar histórico salvo";
+          console.error("[chat-tutor] Falha ao carregar histórico:", detalhe);
+        }
+      } finally {
+        if (!cancelado) {
+          setCarregandoHistorico(false);
+        }
+      }
+    }
+
+    void carregarHistoricoPersistido();
+
+    return () => {
+      cancelado = true;
+    };
+  }, [disciplinaId]);
+
+  useEffect(() => {
+    if (carregandoHistorico) {
+      return;
+    }
     fimListaRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [mensagens.length, respondendo, geracaoInterrompida]);
+  }, [mensagens.length, respondendo, geracaoInterrompida, carregandoHistorico]);
 
   useEffect(() => {
     const campo = campoTextoRef.current;
@@ -260,7 +334,7 @@ export function ChatTutor({
   }
 
   function lidarComColarNoCampo(evento: ClipboardEvent<HTMLTextAreaElement>) {
-    if (respondendo || quantidadeDocumentos === 0) {
+    if (respondendo || carregandoHistorico || quantidadeDocumentos === 0) {
       return;
     }
 
@@ -298,11 +372,21 @@ export function ChatTutor({
     controladorAtivo.abort();
   }
 
-  async function solicitarRespostaTutor(
-    historicoValido: MensagemChatTutor[],
-    perguntaTexto: string,
-    imagensDoTurno?: AnexoImagemChat[]
-  ) {
+  async function solicitarRespostaTutor(opcoes: {
+    historicoValido: MensagemChatTutor[];
+    perguntaTexto: string;
+    idMensagemUsuario: string;
+    imagensDoTurno?: AnexoImagemChat[];
+    truncarAPartirDeId?: string;
+  }) {
+    const {
+      historicoValido,
+      perguntaTexto,
+      idMensagemUsuario,
+      imagensDoTurno,
+      truncarAPartirDeId,
+    } = opcoes;
+
     controladorAbortRef.current?.abort();
     const controlador = new AbortController();
     controladorAbortRef.current = controlador;
@@ -314,6 +398,7 @@ export function ChatTutor({
     const historicoSerializavel = montarHistoricoApi(historicoValido);
     const tipoSelecionado =
       filtroMaterial === "TODOS" ? undefined : filtroMaterial;
+    const quantidadeAnteriorMantida = historicoValido.length;
 
     try {
       let resposta: Response;
@@ -321,8 +406,12 @@ export function ChatTutor({
       if (imagensDoTurno && imagensDoTurno.length > 0) {
         const formData = new FormData();
         formData.append("question", perguntaTexto);
+        formData.append("keepMessageCount", String(quantidadeAnteriorMantida));
         if (tipoSelecionado) {
           formData.append("materialType", tipoSelecionado);
+        }
+        if (truncarAPartirDeId) {
+          formData.append("truncateFromMessageId", truncarAPartirDeId);
         }
         if (historicoSerializavel.length > 0) {
           formData.append("history", JSON.stringify(historicoSerializavel));
@@ -344,6 +433,8 @@ export function ChatTutor({
             question: perguntaTexto,
             materialType: tipoSelecionado,
             history: historicoSerializavel,
+            truncateFromMessageId: truncarAPartirDeId,
+            keepMessageCount: quantidadeAnteriorMantida,
           }),
           signal: controlador.signal,
         });
@@ -379,20 +470,36 @@ export function ChatTutor({
         "citations" in dados &&
         Array.isArray((dados as Record<string, unknown>).citations)
       ) {
-        const resultado = dados as {
-          answer: string;
-          citations: CitacaoEstudo[];
-        };
+        const resultado = dados as RespostaApiConsulta;
+
+        const idUsuarioDefinitivo =
+          resultado.userMessage?.id ?? idMensagemUsuario;
+        const idAssistenteDefinitivo =
+          resultado.assistantMessage?.id ?? `ast-${Date.now()}`;
 
         const mensagemAssistente: MensagemChatTutor = {
-          id: `ast-${Date.now()}`,
+          id: idAssistenteDefinitivo,
           autor: "assistente",
           conteudo: resultado.answer,
           citacoes: resultado.citations,
-          criadaEm: new Date().toISOString(),
+          criadaEm:
+            resultado.assistantMessage?.createdAt ?? new Date().toISOString(),
         };
 
-        setMensagens((anterior) => [...anterior, mensagemAssistente]);
+        setMensagens((anterior) => [
+          ...anterior.map((msg) =>
+            msg.id === idMensagemUsuario
+              ? {
+                  ...msg,
+                  id: idUsuarioDefinitivo,
+                  metadadosImagens:
+                    resultado.userMessage?.imageMeta ?? msg.metadadosImagens,
+                  criadaEm: resultado.userMessage?.createdAt ?? msg.criadaEm,
+                }
+              : msg
+          ),
+          mensagemAssistente,
+        ]);
       }
     } catch (erro: unknown) {
       if (ehErroDeCancelamento(erro, controlador.signal)) {
@@ -413,7 +520,12 @@ export function ChatTutor({
     }
   }
 
+  const interacaoBloqueada =
+    respondendo || carregandoHistorico || limpandoConversa;
+
   const podeEnviarMensagem =
+    !carregandoHistorico &&
+    !limpandoConversa &&
     quantidadeDocumentos > 0 &&
     (imagensPendentes.length > 0 || entrada.trim().length > 0);
 
@@ -435,9 +547,10 @@ export function ChatTutor({
     const historicoAnterior = mensagens;
     const anexosEnviados =
       imagensPendentes.length > 0 ? [...imagensPendentes] : undefined;
+    const idTemporario = `usr-${Date.now()}`;
 
     const mensagemUsuario: MensagemChatTutor = {
-      id: `usr-${Date.now()}`,
+      id: idTemporario,
       autor: "usuario",
       conteudo: perguntaLimpa,
       imagens: anexosEnviados,
@@ -448,11 +561,12 @@ export function ChatTutor({
     setEntrada("");
     setImagensPendentes([]);
 
-    await solicitarRespostaTutor(
-      historicoAnterior,
-      perguntaLimpa,
-      anexosEnviados
-    );
+    await solicitarRespostaTutor({
+      historicoValido: historicoAnterior,
+      perguntaTexto: perguntaLimpa,
+      idMensagemUsuario: idTemporario,
+      imagensDoTurno: anexosEnviados,
+    });
   }
 
   function lidarComEditarEReenviar(
@@ -460,7 +574,7 @@ export function ChatTutor({
     novoConteudo: string,
     novasImagens: AnexoImagemChat[]
   ) {
-    if (respondendo) {
+    if (interacaoBloqueada) {
       return;
     }
 
@@ -485,23 +599,35 @@ export function ChatTutor({
     const historicoAnterior = mensagens.slice(0, indiceAlvo);
     const anexosAtualizados =
       novasImagens.length > 0 ? novasImagens : undefined;
+    const idOriginal = mensagens[indiceAlvo].id;
+
     const mensagemAtualizada: MensagemChatTutor = {
       ...mensagens[indiceAlvo],
       conteudo: novoConteudo,
       imagens: anexosAtualizados,
+      metadadosImagens: anexosAtualizados
+        ? {
+            count: anexosAtualizados.length,
+            names: anexosAtualizados.map((item) => item.nome),
+          }
+        : null,
       criadaEm: new Date().toISOString(),
     };
 
     setMensagens([...historicoAnterior, mensagemAtualizada]);
-    void solicitarRespostaTutor(
-      historicoAnterior,
-      novoConteudo,
-      anexosAtualizados
-    );
+    void solicitarRespostaTutor({
+      historicoValido: historicoAnterior,
+      perguntaTexto: novoConteudo,
+      idMensagemUsuario: idOriginal,
+      imagensDoTurno: anexosAtualizados,
+      truncarAPartirDeId: idOriginal.startsWith("usr-")
+        ? undefined
+        : idOriginal,
+    });
   }
 
   function lidarComRefazerResposta(mensagemAssistenteId: string) {
-    if (respondendo) {
+    if (interacaoBloqueada) {
       return;
     }
 
@@ -531,24 +657,61 @@ export function ChatTutor({
     const historicoAnterior = mensagens.slice(0, indicePergunta);
 
     setMensagens([...historicoAnterior, perguntaEstudante]);
-    void solicitarRespostaTutor(
-      historicoAnterior,
-      perguntaEstudante.conteudo,
-      perguntaEstudante.imagens
-    );
+    void solicitarRespostaTutor({
+      historicoValido: historicoAnterior,
+      perguntaTexto: perguntaEstudante.conteudo,
+      idMensagemUsuario: perguntaEstudante.id,
+      imagensDoTurno: perguntaEstudante.imagens,
+      truncarAPartirDeId: perguntaEstudante.id.startsWith("usr-")
+        ? undefined
+        : perguntaEstudante.id,
+    });
   }
 
-  function limparConversaCompleta() {
-    if (respondendo) {
+  async function limparConversaCompleta() {
+    if (interacaoBloqueada || mensagens.length === 0) {
       return;
     }
 
-    revogarAnexosDeMensagens(mensagens);
-    revogarListaAnexos(imagensPendentes);
-    setMensagens([]);
-    setImagensPendentes([]);
+    const confirmado = window.confirm(
+      `Deseja limpar todo o histórico de conversa salvo em "${nomeDisciplina}"?`
+    );
+    if (!confirmado) {
+      return;
+    }
+
+    setLimpandoConversa(true);
     setErroEnvio(null);
-    setGeracaoInterrompida(false);
+
+    try {
+      const resposta = await fetch(`/api/subjects/${disciplinaId}/messages`, {
+        method: "DELETE",
+      });
+
+      if (!resposta.ok) {
+        const dados: unknown = await resposta.json();
+        setErroEnvio(
+          extrairMensagemErro(
+            dados,
+            "Não foi possível limpar o histórico da conversa."
+          )
+        );
+        return;
+      }
+
+      revogarAnexosDeMensagens(mensagens);
+      revogarListaAnexos(imagensPendentes);
+      setMensagens([]);
+      setImagensPendentes([]);
+      setGeracaoInterrompida(false);
+    } catch (erro: unknown) {
+      const detalhe =
+        erro instanceof Error ? erro.message : "Erro ao limpar conversa";
+      console.error("[chat-tutor] Erro ao limpar conversa:", detalhe);
+      setErroEnvio("Falha de conexão ao limpar o histórico da conversa.");
+    } finally {
+      setLimpandoConversa(false);
+    }
   }
 
   async function lidarComImportacaoTexto(
@@ -633,7 +796,7 @@ export function ChatTutor({
               <button
                 key={opcao}
                 type="button"
-                disabled={respondendo}
+                disabled={interacaoBloqueada}
                 aria-pressed={ativo}
                 onClick={() => setFiltroMaterial(opcao)}
                 className={`cursor-pointer rounded-lg px-2.5 py-1 text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-50 ${
@@ -648,22 +811,33 @@ export function ChatTutor({
           })}
         </div>
 
-        {mensagens.length > 0 && (
+        {mensagens.length > 0 && !carregandoHistorico && (
           <button
             type="button"
-            disabled={respondendo}
-            onClick={limparConversaCompleta}
+            disabled={interacaoBloqueada}
+            onClick={() => void limparConversaCompleta()}
             className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs text-zinc-400 transition hover:bg-zinc-800 hover:text-zinc-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
           >
-            <Eraser className="h-3.5 w-3.5" />
-            <span>Limpar conversa</span>
+            {limpandoConversa ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Eraser className="h-3.5 w-3.5" />
+            )}
+            <span>
+              {limpandoConversa ? "Limpando..." : "Limpar conversa"}
+            </span>
           </button>
         )}
       </div>
 
       <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-3.5 py-4 sm:px-6 sm:py-5">
-        {quantidadeDocumentos === 0 ? (
-          <div className="flex h-full min-h-[260px] flex-col items-center justify-center text-center">
+        {carregandoHistorico ? (
+          <div className="flex h-full min-h-55 items-center justify-center gap-2.5 text-xs text-zinc-400">
+            <Loader2 className="h-4 w-4 animate-spin text-indigo-400" />
+            <span>Carregando histórico da conversa...</span>
+          </div>
+        ) : quantidadeDocumentos === 0 && mensagens.length === 0 ? (
+          <div className="flex h-full min-h-65 flex-col items-center justify-center text-center">
             <Bot className="mb-3 h-8 w-8 text-zinc-600" />
             <p className="text-sm font-medium text-zinc-200">
               Nenhum material indexado em {nomeDisciplina}
@@ -681,7 +855,7 @@ export function ChatTutor({
             </button>
           </div>
         ) : mensagens.length === 0 ? (
-          <div className="flex h-full min-h-[260px] flex-col items-center justify-center text-center">
+          <div className="flex h-full min-h-65 flex-col items-center justify-center text-center">
             <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-2xl bg-indigo-500/15 text-indigo-400 ring-1 ring-indigo-500/30">
               <Bot className="h-5 w-5" />
             </div>
@@ -690,8 +864,7 @@ export function ChatTutor({
             </p>
             <p className="mt-1 max-w-md text-xs text-zinc-400">
               Tire dúvidas, cole até 10 prints de questões com Ctrl+V ou importe
-              prompts em .txt/.md para receber explicações fundamentadas com
-              LaTeX.
+              prompts em .txt/.md. Suas conversas ficam salvas automaticamente.
             </p>
           </div>
         ) : (
@@ -704,7 +877,7 @@ export function ChatTutor({
               <ItemMensagemChat
                 key={mensagem.id}
                 mensagem={mensagem}
-                respondendo={respondendo}
+                respondendo={interacaoBloqueada}
                 podeRefazer={temPerguntaAnterior}
                 limiteCaracteres={LIMITE_CARACTERES_MENSAGEM}
                 maximoImagens={MAXIMO_IMAGENS_ANEXADAS}
@@ -778,7 +951,7 @@ export function ChatTutor({
                   />
                   <button
                     type="button"
-                    disabled={respondendo}
+                    disabled={interacaoBloqueada}
                     onClick={() => removerImagemPendente(anexo.id)}
                     aria-label={`Remover imagem ${anexo.nome}`}
                     title="Remover imagem"
@@ -798,7 +971,7 @@ export function ChatTutor({
             rows={2}
             aria-label="Mensagem para o tutor da disciplina"
             maxLength={LIMITE_CARACTERES_MENSAGEM}
-            disabled={respondendo || quantidadeDocumentos === 0}
+            disabled={interacaoBloqueada || quantidadeDocumentos === 0}
             placeholder={
               quantidadeDocumentos === 0
                 ? "Indexe ao menos um PDF para habilitar o chat..."
@@ -808,7 +981,7 @@ export function ChatTutor({
             onChange={(evento) => setEntrada(evento.target.value)}
             onKeyDown={lidarComAtalhoTeclado}
             onPaste={lidarComColarNoCampo}
-            className="max-h-[220px] min-h-[46px] flex-1 resize-none overflow-y-auto rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 py-2.5 text-sm leading-relaxed text-zinc-100 placeholder-zinc-600 transition focus-visible:border-indigo-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-60"
+            className="max-h-55 min-h-11.5 flex-1 resize-none overflow-y-auto rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 py-2.5 text-sm leading-relaxed text-zinc-100 placeholder-zinc-600 transition focus-visible:border-indigo-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-60"
           />
 
           {respondendo ? (
@@ -817,7 +990,7 @@ export function ChatTutor({
               onClick={pararResposta}
               aria-label="Parar resposta"
               title="Parar resposta"
-              className="inline-flex h-[46px] shrink-0 cursor-pointer items-center gap-2 rounded-xl border border-red-500/35 bg-red-950/40 px-4 text-xs font-medium text-red-200 transition hover:border-red-500/60 hover:bg-red-950/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+              className="inline-flex h-11.5 shrink-0 cursor-pointer items-center gap-2 rounded-xl border border-red-500/35 bg-red-950/40 px-4 text-xs font-medium text-red-200 transition hover:border-red-500/60 hover:bg-red-950/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
             >
               <Square className="h-3.5 w-3.5 fill-current" />
               <span className="hidden sm:inline">Parar</span>
@@ -827,7 +1000,7 @@ export function ChatTutor({
               type="submit"
               disabled={!podeEnviarMensagem}
               aria-label="Enviar mensagem"
-              className="inline-flex h-[46px] shrink-0 cursor-pointer items-center gap-2 rounded-xl bg-indigo-600 px-4 text-xs font-medium text-white transition hover:bg-indigo-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex h-11.5 shrink-0 cursor-pointer items-center gap-2 rounded-xl bg-indigo-600 px-4 text-xs font-medium text-white transition hover:bg-indigo-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
             >
               <Send className="h-4 w-4" />
               <span className="hidden sm:inline">Enviar</span>
@@ -848,7 +1021,7 @@ export function ChatTutor({
             <button
               type="button"
               disabled={
-                respondendo ||
+                interacaoBloqueada ||
                 quantidadeDocumentos === 0 ||
                 imagensPendentes.length >= MAXIMO_IMAGENS_ANEXADAS
               }
@@ -872,7 +1045,7 @@ export function ChatTutor({
             />
             <button
               type="button"
-              disabled={respondendo || quantidadeDocumentos === 0}
+              disabled={interacaoBloqueada || quantidadeDocumentos === 0}
               aria-label="Importar arquivo .txt ou .md para a mensagem"
               onClick={() => inputImportacaoRef.current?.click()}
               className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs text-zinc-400 transition hover:bg-zinc-800/80 hover:text-zinc-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"

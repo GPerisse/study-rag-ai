@@ -9,7 +9,6 @@ import {
   Layers,
   Menu,
   MessageSquare,
-  PanelLeftOpen,
 } from "lucide-react";
 import { BarraLateralDisciplinas } from "@/components/barra-lateral-disciplinas";
 import { ChatTutor } from "@/components/chat-tutor";
@@ -260,21 +259,9 @@ export default function Home() {
                 Selecione ou crie uma disciplina
               </h2>
               <p className="mt-1 max-w-md text-sm text-zinc-400">
-                Abra o menu lateral e utilize o botão &ldquo;Nova
-                Disciplina&rdquo; para criar um repositório dedicado de
-                materiais acadêmicos.
+                Utilize o botão &ldquo;Nova Disciplina&rdquo; na barra lateral
+                para criar um repositório dedicado de materiais acadêmicos.
               </p>
-
-              {barraRecolhidaDesktop && (
-                <button
-                  type="button"
-                  onClick={() => setBarraRecolhidaDesktop(false)}
-                  className="mt-5 hidden cursor-pointer items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-medium text-white transition hover:bg-indigo-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 lg:inline-flex"
-                >
-                  <PanelLeftOpen className="h-4 w-4" />
-                  <span>Expandir barra lateral</span>
-                </button>
-              )}
             </div>
           </div>
         ) : (
@@ -282,18 +269,6 @@ export default function Home() {
             <div className="mx-auto w-full max-w-[1440px] shrink-0 px-3 pt-3 sm:px-6 sm:pt-4 lg:px-8">
               <header className="flex flex-col gap-3 rounded-2xl border border-zinc-800/90 bg-zinc-900/60 px-4 py-3.5 sm:px-5 xl:flex-row xl:items-center xl:justify-between">
                 <div className="flex min-w-0 items-center gap-3">
-                  {barraRecolhidaDesktop && (
-                    <button
-                      type="button"
-                      onClick={() => setBarraRecolhidaDesktop(false)}
-                      aria-label="Expandir barra lateral"
-                      title="Expandir barra lateral"
-                      className="hidden shrink-0 cursor-pointer items-center justify-center rounded-xl border border-zinc-800 bg-zinc-950/70 p-2 text-zinc-300 transition hover:bg-zinc-800 hover:text-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 lg:inline-flex"
-                    >
-                      <PanelLeftOpen className="h-4 w-4 text-indigo-400" />
-                    </button>
-                  )}
-
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
                       {disciplinaSelecionada.code && (

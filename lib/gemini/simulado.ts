@@ -39,7 +39,7 @@ const ESQUEMA_SIMULADO_GEMINI: Schema = {
             type: Type.ARRAY,
             items: { type: Type.STRING },
             description:
-              "Lista com exatamente 4 alternativas distintas, sem prefixos como A), B), C) ou D).",
+              "Lista com exatamente 4 alternativas distintas (sem prefixos A), B), C) ou D)). Toda expressão matemática nas alternativas — inclusive quando a alternativa inteira for uma fórmula — DEVE estar envolvida por $...$.",
           },
           indiceCorreta: {
             type: Type.INTEGER,
@@ -112,7 +112,7 @@ function montarInstrucaoSistema(dificuldade: NivelDificuldadeSimulado): string {
   return [
     "Você é um professor universitário elaborando uma avaliação rigorosa em português do Brasil com base estrita nos materiais da disciplina disponíveis no File Search.",
     DIRETRIZES_DIFICULDADE[dificuldade],
-    "Ao retornar JSON contendo fórmulas LaTeX, escape sempre todas as barras invertidas com barra dupla (por exemplo: \\\\frac, \\\\le, \\\\ge, \\\\sum, \\\\text, \\\\neq) para manter o JSON estritamente válido.",
+    "Ao retornar JSON contendo fórmulas LaTeX, envolva obrigatoriamente TODA expressão matemática em $...$ (inclusive quando uma alternativa inteira for uma fórmula, nunca envie comandos LaTeX soltos sem $) e escape todas as barras invertidas com barra dupla (por exemplo: \\\\frac, \\\\le, \\\\ge, \\\\sum, \\\\text, \\\\neq) para manter o JSON estritamente válido.",
   ].join(" ");
 }
 
@@ -141,7 +141,7 @@ function montarPromptSimulado(
     "Regras obrigatórias de formatação:",
     "1. Baseie todas as definições, dados e fórmulas exclusivamente nos PDFs indexados da disciplina.",
     "2. Cada questão deve possuir exatamente 4 alternativas plausíveis (sem escrever 'A)', 'B)', 'C)' ou 'D)' no início da alternativa) e apenas uma correta (indiceCorreta entre 0 e 3).",
-    "3. Use delimitadores LaTeX $...$ (inline) e $$...$$ (em bloco) para variáveis, inequações, matrizes e fórmulas.",
+    "3. Use obrigatoriamente delimitadores LaTeX $...$ (inline) e $$...$$ (em bloco) para TODA expressão matemática — inclusive quando uma alternativa inteira for uma fórmula (ex.: \"$\\\\sum_{j=1}^n c_j x_j, \\\\quad x_j \\\\ge 0$\"). NUNCA envie comandos LaTeX soltos sem delimitadores $...$.",
     "4. ATENÇÃO AO JSON + LaTeX: dentro de strings JSON, toda barra invertida do LaTeX DEVE ser duplicada (exemplo: escreva \"\\\\le\", \"\\\\ge\", \"\\\\frac{a}{b}\", \"\\\\sum\", \"\\\\text{s.a.}\").",
     "5. Em 'fonte', cite o título do PDF e a página ou seção de referência.",
   ].join("\n");

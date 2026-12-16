@@ -12,6 +12,7 @@ import {
   Bot,
   Check,
   Copy,
+  Image as ImageIcon,
   ImagePlus,
   Pencil,
   RefreshCw,
@@ -427,6 +428,20 @@ export function ItemMensagemChat({
                 ))}
               </div>
             )}
+
+            {ehUsuario &&
+              (!mensagem.imagens || mensagem.imagens.length === 0) &&
+              mensagem.metadadosImagens &&
+              mensagem.metadadosImagens.count > 0 && (
+                <div className="inline-flex flex-wrap items-center gap-1.5 rounded-xl bg-white/15 px-2.5 py-1 text-xs text-indigo-100">
+                  <ImageIcon className="h-3.5 w-3.5 shrink-0" />
+                  <span>
+                    {mensagem.metadadosImagens.count === 1
+                      ? `1 imagem enviada (${mensagem.metadadosImagens.names[0] ?? "anexo"})`
+                      : `${mensagem.metadadosImagens.count} imagens enviadas (${mensagem.metadadosImagens.names.join(", ")})`}
+                  </span>
+                </div>
+              )}
 
             {ehUsuario ? (
               mensagem.conteudo ? (

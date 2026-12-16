@@ -46,6 +46,22 @@ export interface AnexoImagemChat {
   nome: string;
 }
 
+export interface MetadadosImagemPersistida {
+  count: number;
+  names: string[];
+}
+
+export interface MensagemChatPersistidaDto {
+  id: string;
+  subjectId: string;
+  role: "USER" | "ASSISTANT";
+  content: string;
+  citations: CitacaoEstudo[];
+  materialFilter: TipoMaterialDisciplina | null;
+  imageMeta: MetadadosImagemPersistida | null;
+  createdAt: string;
+}
+
 export interface MetadadosDocumentoEstudo {
   tipo: string;
   disciplina: string;
@@ -79,6 +95,7 @@ export interface MensagemChatTutor {
   autor: "usuario" | "assistente";
   conteudo: string;
   imagens?: AnexoImagemChat[];
+  metadadosImagens?: MetadadosImagemPersistida | null;
   citacoes?: CitacaoEstudo[];
   criadaEm: string;
 }

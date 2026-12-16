@@ -13,12 +13,226 @@ interface TextoAcademicoProps {
 const PADRAO_AMBIENTE_LATEX_SOLTO =
   /\\begin\{(align\*?|aligned|equation\*?|cases|dcases|gather\*?|gathered|multline\*?|bmatrix|pmatrix|vmatrix|Vmatrix|Bmatrix|matrix|array|split)\}[\s\S]*?\\end\{\1\}/g;
 
-function envolverAmbientesLatexSoltos(trechoTexto: string): string {
-  const partesMatematicas = trechoTexto.split(
-    /(\$\$[\s\S]*?\$\$|\$(?!\$)[^$\n]+?\$)/g
+const PADRAO_COMANDO_LATEX_EXPLICITO =
+  /\\(?:sum|prod|int|oint|frac|dfrac|tfrac|sqrt|forall|exists|nexists|quad|qquad|le|leq|ge|geq|neq|ne|approx|equiv|sim|simeq|cong|propto|in|notin|ni|subset|subseteq|supset|supseteq|cup|cap|setminus|emptyset|varnothing|implies|impliedby|iff|rightarrow|Rightarrow|leftarrow|Leftarrow|leftrightarrow|Leftrightarrow|mapsto|to|times|cdot|div|pm|mp|infty|partial|nabla|max|min|sup|inf|lim|limsup|liminf|log|ln|exp|sin|cos|tan|sec|csc|cot|arcsin|arccos|arctan|det|dim|ker|gcd|bmod|pmod|neg|lnot|land|lor|oplus|otimes|perp|parallel|angle|triangle|mid|nmid|models|vdash|mathbb|mathcal|mathbf|mathrm|mathit|mathsf|text\s*\{|textbf\s*\{|textit\s*\{|operatorname\s*\{|left|right|big|Big|bigg|Bigg|binom|overline|underline|hat|bar|tilde|vec|dot|ddot|dots|ldots|cdots|vdots|ddots|alpha|beta|gamma|delta|epsilon|varepsilon|zeta|eta|theta|vartheta|iota|kappa|lambda|mu|nu|xi|pi|varpi|rho|varrho|sigma|varsigma|tau|upsilon|phi|varphi|chi|psi|omega|Gamma|Delta|Theta|Lambda|Xi|Pi|Sigma|Upsilon|Phi|Psi|Omega)(?![a-zA-Z])/;
+
+const PADRAO_OPERADOR_BINARIO_SEGUINTE =
+  /^(?:[=+<>-]|\\(?:le|leq|ge|geq|neq|ne|approx|equiv|sim|simeq|in|notin|subset|subseteq|supset|supseteq|cup|cap|times|cdot|pm|mp|implies|iff|to|rightarrow|Rightarrow)(?![a-zA-Z]))/;
+
+const OPERADORES_MATEMATICOS_CURTOS = new Set([
+  "max",
+  "min",
+  "sup",
+  "inf",
+  "lim",
+  "log",
+  "sin",
+  "cos",
+  "tan",
+  "sen",
+  "det",
+  "mod",
+  "mdc",
+  "mmc",
+]);
+
+const CONECTIVOS_PROSA_CURTOS = new Set([
+  "e",
+  "ou",
+  "se",
+  "em",
+  "de",
+  "da",
+  "do",
+  "na",
+  "no",
+  "as",
+  "os",
+  "um",
+  "ao",
+  "à",
+  "às",
+  "é",
+  "só",
+  "já",
+]);
+
+function ehExpressaoMatematicaPura(expressao: string): boolean {
+  const semBlocosTextoLatex = expressao
+    .replace(
+      /\\(?:text|textbf|textit|mathrm|mathbf|mathbb|mathcal|operatorname)\s*\{[^{}]*\}/g,
+      " "
+    )
+    .replace(/\\[a-zA-Z]+/g, " ")
+    .replace(/\bs\.a\./gi, " ");
+
+  const palavrasRestantes =
+    semBlocosTextoLatex.match(/[A-Za-zÀ-ÿ]{3,}/g) ?? [];
+
+  const palavrasProsa = palavrasRestantes.filter(
+    (palavra) => !OPERADORES_MATEMATICOS_CURTOS.has(palavra.toLowerCase())
   );
 
-  return partesMatematicas
+  if (palavrasProsa.some((palavra) => palavra.length >= 4)) {
+    return false;
+  }
+
+  return palavrasProsa.length <= 1;
+}
+
+function ehTokenDeProsaPortugues(token: string): boolean {
+  if (/[\\_^={}<>+\d]/.test(token)) {
+    return false;
+  }
+
+  const limpo = token.replace(/^[.,;:!?()"'[\]]+|[.,;:!?()"'[\]]+$/g, "");
+  if (!limpo) {
+    return false;
+  }
+
+  const minusculo = limpo.toLowerCase();
+  if (OPERADORES_MATEMATICOS_CURTOS.has(minusculo) || minusculo === "s.a") {
+    return false;
+  }
+
+  if (CONECTIVOS_PROSA_CURTOS.has(minusculo)) {
+    return true;
+  }
+
+  return /^[A-Za-zÀ-ÿ]{3,}$/.test(limpo);
+}
+
+function contarCaractere(texto: string, caractere: string): number {
+  let total = 0;
+  for (const atual of texto) {
+    if (atual === caractere) {
+      total += 1;
+    }
+  }
+  return total;
+}
+
+function formatarTrechoMatematicoEmProsa(trecho: string): string {
+  let prefixoExterno = "";
+  let sufixoExterno = "";
+  let nucleo = trecho.trim();
+
+  const pontuacaoFinal = /[.,;:!?]$/.exec(nucleo);
+  if (pontuacaoFinal && !nucleo.endsWith("\\dots")) {
+    sufixoExterno = pontuacaoFinal[0] + sufixoExterno;
+    nucleo = nucleo.slice(0, -1).trim();
+  }
+
+  while (
+    nucleo.startsWith("(") &&
+    contarCaractere(nucleo, "(") > contarCaractere(nucleo, ")")
+  ) {
+    prefixoExterno += "(";
+    nucleo = nucleo.slice(1).trim();
+  }
+
+  while (
+    nucleo.endsWith(")") &&
+    contarCaractere(nucleo, ")") > contarCaractere(nucleo, "(")
+  ) {
+    sufixoExterno = `)${sufixoExterno}`;
+    nucleo = nucleo.slice(0, -1).trim();
+  }
+
+  if (!nucleo) {
+    return trecho;
+  }
+
+  return `${prefixoExterno}$${nucleo}$${sufixoExterno}`;
+}
+
+function envolverFragmentosLatexEmProsa(linha: string): string {
+  const tokens =
+    linha.match(
+      /\\(?:text|textbf|textit|mathrm|mathbf|operatorname)\s*\{[^{}]*\}|\S+/g
+    ) ?? [];
+
+  if (tokens.length === 0) {
+    return linha;
+  }
+
+  const saida: string[] = [];
+  let acumuladorMatematico: string[] = [];
+
+  function descarregarAcumulador() {
+    if (acumuladorMatematico.length === 0) {
+      return;
+    }
+
+    const trecho = acumuladorMatematico.join(" ");
+    acumuladorMatematico = [];
+
+    if (!PADRAO_COMANDO_LATEX_EXPLICITO.test(trecho)) {
+      saida.push(trecho);
+      return;
+    }
+
+    saida.push(formatarTrechoMatematicoEmProsa(trecho));
+  }
+
+  for (let indice = 0; indice < tokens.length; indice += 1) {
+    const token = tokens[indice];
+    const tokenLimpo = token.replace(/^[.,;:!?()"'[\]]+|[.,;:!?()"'[\]]+$/g, "");
+    const proximoToken = tokens[indice + 1] ?? "";
+    const ehArtigoOuPreposicaoIsolada =
+      /^[aoAO]$/.test(tokenLimpo) &&
+      acumuladorMatematico.length === 0 &&
+      !PADRAO_OPERADOR_BINARIO_SEGUINTE.test(proximoToken);
+
+    if (ehArtigoOuPreposicaoIsolada || ehTokenDeProsaPortugues(token)) {
+      descarregarAcumulador();
+      saida.push(token);
+    } else {
+      acumuladorMatematico.push(token);
+    }
+  }
+
+  descarregarAcumulador();
+  return saida.join(" ");
+}
+
+function envolverComandosLatexSemDelimitador(trecho: string): string {
+  return trecho
+    .split("\n")
+    .map((linha) => {
+      if (
+        !linha.trim() ||
+        linha.includes("$") ||
+        linha.trimStart().startsWith("|") ||
+        !PADRAO_COMANDO_LATEX_EXPLICITO.test(linha)
+      ) {
+        return linha;
+      }
+
+      const correspondenciaPrefixo =
+        /^(\s*(?:[-*+]\s+|\d+[.)]\s+|>\s+)?)(.*)$/.exec(linha);
+      const prefixo = correspondenciaPrefixo?.[1] ?? "";
+      const corpo = (correspondenciaPrefixo?.[2] ?? linha).trim();
+
+      if (!corpo) {
+        return linha;
+      }
+
+      if (ehExpressaoMatematicaPura(corpo)) {
+        const possuiQuebraLinhaLatex = /\\\\(?![a-zA-Z])/.test(corpo);
+        return possuiQuebraLinhaLatex
+          ? `${prefixo}$$\n\\begin{gathered}\n${corpo}\n\\end{gathered}\n$$`
+          : `${prefixo}$${corpo}$`;
+      }
+
+      return `${prefixo}${envolverFragmentosLatexEmProsa(corpo)}`;
+    })
+    .join("\n");
+}
+
+function envolverAmbientesLatexSoltos(trechoTexto: string): string {
+  const partesComAmbientes = trechoTexto
+    .split(/(\$\$[\s\S]*?\$\$|\$(?!\$)[^$\n]+?\$)/g)
     .map((parte, indice) => {
       if (indice % 2 === 1) {
         return parte;
@@ -27,6 +241,17 @@ function envolverAmbientesLatexSoltos(trechoTexto: string): string {
       return parte.replace(PADRAO_AMBIENTE_LATEX_SOLTO, (blocoAmbiente) => {
         return `\n$$\n${blocoAmbiente.trim()}\n$$\n`;
       });
+    })
+    .join("");
+
+  return partesComAmbientes
+    .split(/(\$\$[\s\S]*?\$\$)/g)
+    .map((parte, indice) => {
+      if (indice % 2 === 1) {
+        return parte;
+      }
+
+      return envolverComandosLatexSemDelimitador(parte);
     })
     .join("");
 }
